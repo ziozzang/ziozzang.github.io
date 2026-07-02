@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NVIDIA A100/H100/L40S - RHEL 9.8 CUDA 13 운영 스택 검토</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --paper: #ffffff;
+      --ink: #17202a;
+      --muted: #5d6979;
+      --line: #dbe1ea;
+      --accent: #1155cc;
+      --good: #0f7b3f;
+      --warn: #a15c00;
+      --bad: #b42318;
+      --soft: #eef4ff;
+      --soft2: #eef8f1;
+      --soft3: #fff5e7;
+      --code: #eef1f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Malgun Gothic", Arial, sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 36px 22px 72px;
+    }
+    article {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: 0 10px 28px rgba(20, 35, 55, .08);
+    }
+    header {
+      padding: 36px 42px 28px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    }
+    section {
+      padding: 28px 42px;
+      border-bottom: 1px solid var(--line);
+    }
+    section:last-child { border-bottom: 0; }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 30px;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 22px;
+      line-height: 1.35;
+      letter-spacing: 0;
+    }
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 17px;
+      line-height: 1.4;
+      letter-spacing: 0;
+    }
+    p { margin: 8px 0 12px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .meta {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .lead {
+      font-size: 17px;
+      max-width: 980px;
+    }
+    .callout {
+      border: 1px solid #bfd2f8;
+      background: var(--soft);
+      padding: 16px 18px;
+      margin: 16px 0;
+    }
+    .callout.good {
+      border-color: #b9dfc7;
+      background: var(--soft2);
+    }
+    .callout.warn {
+      border-color: #f3d49c;
+      background: var(--soft3);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      background: #f9fafc;
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .status-good { color: var(--good); font-weight: 700; }
+    .status-warn { color: var(--warn); font-weight: 700; }
+    .status-bad { color: var(--bad); font-weight: 700; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px;
+      table-layout: fixed;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      vertical-align: top;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    th {
+      background: #f3f6fa;
+      text-align: left;
+      font-weight: 700;
+    }
+    code, pre {
+      font-family: "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+      background: var(--code);
+    }
+    code { padding: 1px 4px; }
+    pre {
+      padding: 14px 16px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      line-height: 1.5;
+    }
+    ul, ol { padding-left: 22px; }
+    li { margin: 5px 0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+    .card {
+      border: 1px solid var(--line);
+      background: #fff;
+      padding: 14px 16px;
+    }
+    .card h3 { margin-top: 0; }
+    .src {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .footnotes li { margin-bottom: 9px; }
+    .small { font-size: 13px; }
+    .nowrap { white-space: nowrap; }
+    @media (max-width: 820px) {
+      main { padding: 14px; }
+      header, section { padding: 22px 18px; }
+      h1 { font-size: 24px; }
+      .grid { grid-template-columns: 1fr; }
+      table { table-layout: auto; }
+      th, td { font-size: 13px; padding: 8px; }
+    }
+    @media print {
+      body { background: #fff; }
+      main { max-width: none; padding: 0; }
+      article { border: 0; box-shadow: none; }
+      header, section { page-break-inside: avoid; }
+      a { color: #000; text-decoration: underline; }
+    }
+  </style>
+</head>
+<body>
+<main>
+<article>
+  <header>
+    <p class="meta">작성일: 2026-07-02 KST · 대상: NVIDIA A100 / H100 / L40S · 기준 OS: RHEL 9.8 · 검토 범위: CUDA Driver, CUDA Toolkit, vLLM, SGLang, Container Runtime, OS 업그레이드 대안</p>
+    <h1>NVIDIA A100/H100/L40S용 RHEL 9.8 CUDA 13 운영 스택 상세 검토</h1>
+    <p class="lead">
+      결론은 명확하다. A100, H100, L40S를 하나의 운영 표준으로 묶는다면
+      <strong>RHEL 9.8 + NVIDIA Data Center Driver R580.173.02 + CUDA 13 기반 컨테이너/런타임</strong>이
+      현재 가장 균형 잡힌 선택이다. SGLang은 이미 CUDA 13을 기본 축으로 쓰고, vLLM은 CUDA 12.9가 기본이지만 CUDA 13.0 variant를 제공한다.
+      따라서 호스트는 RHEL 9.8 공식 검증 드라이버인 R580으로 안정화하고, 애플리케이션 컨테이너는 CUDA 13 계열을 1순위로 검증하는 방식이 적절하다.
+    </p>
+    <div class="callout good">
+      <strong>최종 표준 권고:</strong>
+      Host OS <code>RHEL 9.8</code>, NVIDIA Driver <code>580.173.02</code>, CUDA Toolkit은 호스트에 설치한다면 <code>13.0</code> 계열,
+      SGLang은 CUDA 13 기본 이미지/패키지, vLLM은 <code>cu130</code> 우선 검증 및 <code>cu129</code> fallback.
+    </div>
+  </header>
+
+  <section id="executive-summary">
+    <h2>1. Executive Summary</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">항목</th>
+          <th style="width: 34%;">권고</th>
+          <th>판단 근거</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>호스트 OS</td>
+          <td><strong>RHEL 9.8 유지</strong></td>
+          <td>NVIDIA CUDA 13.3 설치 가이드의 validated OS에 RHEL 9.8이 포함되고, R580 Data Center Driver가 RHEL 9.y, y&lt;=8을 지원한다.<sup><a href="#src-cuda-linux">[2]</a></sup><sup><a href="#src-r580">[3]</a></sup></td>
+        </tr>
+        <tr>
+          <td>호스트 드라이버</td>
+          <td><strong>NVIDIA Data Center Driver 580.173.02</strong></td>
+          <td>R580.173.02는 2026-06-29 Linux 릴리스이며, RHEL 9.8 지원 범위와 CUDA 13.x API 지원을 동시에 만족한다.<sup><a href="#src-r580">[3]</a></sup></td>
+        </tr>
+        <tr>
+          <td>CUDA Toolkit</td>
+          <td><strong>호스트에는 최소화. 필요 시 CUDA 13.0 계열</strong></td>
+          <td>CUDA 13.x minor compatibility의 최소 드라이버는 580 이상이다. R580.173.02는 이 조건을 만족한다.<sup><a href="#src-cuda-release">[1]</a></sup></td>
+        </tr>
+        <tr>
+          <td>SGLang</td>
+          <td><strong>CUDA 13 기본 스택 사용</strong></td>
+          <td>SGLang 공식 문서가 “CUDA major version은 기본적으로 13”이라고 명시하며, CUDA 12는 별도 cu129 재설치 또는 cu12/cu129 suffix 이미지를 요구한다.<sup><a href="#src-sglang">[7]</a></sup></td>
+        </tr>
+        <tr>
+          <td>vLLM</td>
+          <td><strong>cu130 우선 검증, cu129 fallback</strong></td>
+          <td>vLLM stable 문서는 기본 binary가 CUDA 12.9이고 CUDA 12.8/13.0 binary도 제공한다고 설명한다. nightly도 기본 cu129, variant로 cu130을 제공한다.<sup><a href="#src-vllm">[8]</a></sup></td>
+        </tr>
+        <tr>
+          <td>컨테이너 런타임</td>
+          <td><strong>NVIDIA Container Toolkit 1.19.x 계열</strong></td>
+          <td>최신 NVIDIA Container Toolkit 문서가 RHEL 9.x 및 RHEL 10.x를 supported/tested platform으로 표시한다.<sup><a href="#src-container-toolkit">[6]</a></sup></td>
+        </tr>
+        <tr>
+          <td>모니터링/운영</td>
+          <td><strong>DCGM 4.3.x 이상</strong></td>
+          <td>R580.173.02 릴리스 노트는 해당 GPU Driver가 DCGM 4.3.x 이상과 호환된다고 명시한다.<sup><a href="#src-r580">[3]</a></sup></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      한 줄로 요약하면, <strong>호스트는 RHEL 9.8 공식 검증 범위에 맞춰 R580으로 안정화하고,
+      애플리케이션 레이어는 SGLang/vLLM의 CUDA 13 생태계에 맞춰 간다</strong>는 전략이다.
+      이 접근은 R595/R610 같은 더 높은 드라이버 브랜치를 RHEL 9.8에 무리하게 올리는 선택보다 운영 리스크가 작다.
+    </p>
+  </section>
+
+  <section id="recommended-stack">
+    <h2>2. 권장 표준 스택</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Layer</th>
+          <th>권장값</th>
+          <th>운영 메모</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Host OS</td>
+          <td><code>Red Hat Enterprise Linux 9.8</code></td>
+          <td>CUDA 13.3 Update 1 validated OS. RHEL 9은 현재 EOL 이슈가 없으며 Red Hat lifecycle상 10년 지원 체계에 있다.<sup><a href="#src-redhat-lifecycle">[11]</a></sup></td>
+        </tr>
+        <tr>
+          <td>Kernel/GCC/GLIBC 기준</td>
+          <td><code>5.14.0-687.15</code>, <code>GCC 11.5.0</code>, <code>glibc 2.34</code></td>
+          <td>NVIDIA CUDA Linux Installation Guide의 RHEL 9.8 validated 값.<sup><a href="#src-cuda-linux">[2]</a></sup></td>
+        </tr>
+        <tr>
+          <td>NVIDIA Driver</td>
+          <td><code>580.173.02</code> Data Center Driver</td>
+          <td>RHEL 9.8 지원, CUDA 13.x API 지원, A100/H100/L40S 지원 GPU 목록 포함.<sup><a href="#src-r580">[3]</a></sup></td>
+        </tr>
+        <tr>
+          <td>CUDA Toolkit on host</td>
+          <td>가능하면 최소 설치. 개발 노드는 <code>CUDA 13.0</code> 또는 프로젝트별 컨테이너 dev image 사용</td>
+          <td>운영 노드는 드라이버와 container runtime 중심으로 유지하고, CUDA user-space는 컨테이너에 둔다.</td>
+        </tr>
+        <tr>
+          <td>NVIDIA Container Toolkit</td>
+          <td><code>1.19.x</code> 계열</td>
+          <td>RHEL 9.x supported/tested. Docker, containerd, CRI-O, Podman CDI 구성 가능.<sup><a href="#src-container-toolkit">[6]</a></sup></td>
+        </tr>
+        <tr>
+          <td>SGLang image</td>
+          <td><code>lmsysorg/sglang:latest-runtime</code> 또는 내부 고정 태그</td>
+          <td>SGLang은 CUDA 13 환경 기본. 운영은 floating latest 대신 검증 후 immutable tag/digest 고정 권장.<sup><a href="#src-sglang">[7]</a></sup></td>
+        </tr>
+        <tr>
+          <td>vLLM env/image</td>
+          <td><code>cu130</code> variant 우선, <code>cu129</code> fallback</td>
+          <td>vLLM 기본은 cu129이나 cu130 wheel 제공. 프레임워크/모델별로 cu130 smoke test 필요.<sup><a href="#src-vllm">[8]</a></sup></td>
+        </tr>
+        <tr>
+          <td>NCCL / cuDNN / TensorRT</td>
+          <td>컨테이너 이미지와 함께 관리</td>
+          <td>NVIDIA 26.xx framework containers는 이미 CUDA 13.x, NCCL 2.29/2.30, cuDNN 9.x 흐름으로 이동 중이다.<sup><a href="#src-frameworks">[10]</a></sup></td>
+        </tr>
+        <tr>
+          <td>DCGM</td>
+          <td><code>4.3.x</code> 이상</td>
+          <td>R580.173.02 known issue에서 DCGM 4.3.x 이상 요구.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>권장 설치/검증 흐름</h3>
+    <ol>
+      <li>RHEL 9.8 설치 및 kernel-devel/kernel-headers 버전 일치 확인.</li>
+      <li>NVIDIA Data Center Driver <code>580.173.02</code> 설치. HGX/NVSwitch 시스템은 동일 버전 Fabric Manager 설치.</li>
+      <li><code>nvidia-smi</code>, <code>nvidia-smi -q</code>, persistence mode, ECC 상태, MIG 상태 확인.</li>
+      <li>NVIDIA Container Toolkit 1.19.x 설치 후 Docker/containerd/CRI-O 중 실제 런타임에 맞게 <code>nvidia-ctk runtime configure</code> 실행.</li>
+      <li>SGLang CUDA 13 image로 A100/H100/L40S 각각 smoke test.</li>
+      <li>vLLM <code>cu130</code> wheel/image smoke test. 실패 시 <code>cu129</code> fallback 결과를 기록하고, 장애가 CUDA 13 고유 문제인지 모델/커널 문제인지 분리.</li>
+      <li>다중 GPU 노드는 NCCL all-reduce, P2P, NVLink/NVSwitch topology, IB/RDMA, GPUDirect RDMA/GDS 사용 여부를 별도 검증.</li>
+    </ol>
+  </section>
+
+  <section id="gpu-fit">
+    <h2>3. GPU별 적합성 검토</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 12%;">GPU</th>
+          <th style="width: 14%;">Architecture</th>
+          <th style="width: 12%;">Compute Capability</th>
+          <th style="width: 18%;">적합성</th>
+          <th>세부 판단</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>A100</strong></td>
+          <td>Ampere</td>
+          <td><code>sm_80</code></td>
+          <td><span class="status-good">적합</span></td>
+          <td>
+            NVIDIA CUDA GPU compute capability 표에서 A100은 8.0으로 분류된다.<sup><a href="#src-cuda-gpus">[4]</a></sup>
+            R580 지원 GPU 목록에 HGX A100, A100, A100 80GB PCIe 등이 포함된다.<sup><a href="#src-r580">[3]</a></sup>
+            안정성은 가장 무난하나, Hopper 전용 TMA/FP8 최적화 수혜는 H100보다 작다.
+          </td>
+        </tr>
+        <tr>
+          <td><strong>H100</strong></td>
+          <td>Hopper</td>
+          <td><code>sm_90</code></td>
+          <td><span class="status-good">매우 적합</span></td>
+          <td>
+            H100은 compute capability 9.0으로, CUDA 13 및 최신 LLM serving 최적화의 핵심 타깃이다.<sup><a href="#src-cuda-gpus">[4]</a></sup>
+            R580 지원 GPU 목록에 HGX H100, H100 PCIe, H100 NVL이 포함된다.<sup><a href="#src-r580">[3]</a></sup>
+            단, R580.173.02 known issue에 Hopper subrevision 3 및 구형 VBIOS 조합에서 초기화 실패 가능성이 있으므로 VBIOS <code>96.00.68.00.xx</code> 이상 확인이 필수다.<sup><a href="#src-r580-known">[5]</a></sup>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>L40S</strong></td>
+          <td>Ada Lovelace</td>
+          <td><code>sm_89</code></td>
+          <td><span class="status-good">적합</span></td>
+          <td>
+            L40S는 compute capability 8.9로 분류된다.<sup><a href="#src-cuda-gpus">[4]</a></sup>
+            R580 지원 GPU 목록의 L-series에 L40S가 포함된다.<sup><a href="#src-r580">[3]</a></sup>
+            R580 known issue에 L40/L40S/L20/L4의 TCC/IOMMU isolation 관련 제한이 나오지만, 이는 주로 Windows DMA protection/virtualization 기반 기능 맥락이다. 일반 RHEL Linux 컨테이너 추론 서버에서는 치명 조건이 아니다.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="grid">
+      <div class="card">
+        <h3>A100 운영 포인트</h3>
+        <ul>
+          <li>MIG 운용 시 GPU instance profile 표준화 필요.</li>
+          <li>FP8 모델/커널은 H100/L40S 대비 이점 제한.</li>
+          <li>BF16/FP16 inference와 대용량 KV cache serving은 안정적.</li>
+          <li>HGX A100은 Fabric Manager/NVSwitch 버전 일치가 중요.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>H100 운영 포인트</h3>
+        <ul>
+          <li>VBIOS <code>96.00.68.00.xx</code> 이상 확인.</li>
+          <li>FP8, Transformer Engine, Hopper optimized kernels 수혜 큼.</li>
+          <li>NVSwitch/HGX 구성은 Fabric Manager를 driver와 동일 브랜치로 고정.</li>
+          <li>대형 MoE/DeepSeek 계열에서 NCCL/RDMA 검증 우선순위 높음.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>L40S 운영 포인트</h3>
+        <ul>
+          <li>Ada Lovelace 기반, inference/멀티모달/비디오 파이프라인에 적합.</li>
+          <li>H100 대비 HBM/NVLink 구조가 다르므로 throughput baseline 별도 산정.</li>
+          <li>가상화/IOMMU isolation 특수 요구가 있으면 릴리스 노트 known issue 검토.</li>
+          <li>FlashInfer 관련 문제 발생 시 SGLang의 Triton/PyTorch backend fallback 검증.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="driver-cuda-rationale">
+    <h2>4. Driver/CUDA 버전 판단</h2>
+    <h3>4.1 왜 R580.173.02인가</h3>
+    <p>
+      R580.173.02는 현재 조건에서 가장 중요한 세 가지를 동시에 만족한다.
+    </p>
+    <ul>
+      <li>RHEL 9.8 공식 지원: R580 릴리스 노트는 RHEL 9.y에서 <code>y &lt;= 8</code>을 지원한다.<sup><a href="#src-r580">[3]</a></sup></li>
+      <li>CUDA 13.x 지원: R580 릴리스 노트는 CUDA 13.x API를 Maxwell, Pascal, Volta, Turing, Hopper, Ampere, Ada Lovelace, Blackwell GPU에서 지원한다고 명시한다.<sup><a href="#src-r580">[3]</a></sup></li>
+      <li>A100/H100/L40S 지원 GPU 목록 포함: A100, H100, L40S가 각각 지원 목록에 들어간다.<sup><a href="#src-r580">[3]</a></sup></li>
+    </ul>
+
+    <h3>4.2 CUDA 13.x minor compatibility와 R580</h3>
+    <p>
+      CUDA Toolkit 13.3 release notes는 CUDA 13.x minor version compatibility의 driver range를
+      <code>&gt;= 580</code>으로 제시한다.<sup><a href="#src-cuda-release">[1]</a></sup>
+      따라서 R580.173.02는 CUDA 13.x 애플리케이션 실행의 기본 조건을 충족한다.
+      여기서 혼동하기 쉬운 지점은 CUDA Toolkit 자체에 대응되는 packaged/development driver version과
+      데이터센터 운영용 certified driver를 구분해야 한다는 점이다.
+      CUDA 13.3 Update 1의 toolkit packaged Linux driver는 <code>610.43.02</code>로 표시되지만,
+      운영 관점에서는 OS/GPU/드라이버 브랜치 검증 범위가 더 중요하다.
+    </p>
+
+    <h3>4.3 왜 R595/R610을 표준으로 삼지 않는가</h3>
+    <p>
+      SGLang과 NVIDIA framework containers가 CUDA 13.x로 올라가는 흐름은 분명하다. 하지만 그것이
+      RHEL 9.8 호스트에서 R595/R610을 곧바로 표준화해야 한다는 뜻은 아니다.
+      R595 release notes는 RHEL 9 지원 범위가 <code>9.y, y &lt;= 7</code>로 보이며,
+      RHEL 9.8 기준으로는 R580이 더 직접적인 공식 지원 조합이다.
+      R610은 CUDA 13.3 toolkit packaged driver로 보이지만, 이 검토 시점의 RHEL 9.8 데이터센터 운영 표준으로 삼기에는
+      R580 대비 검증 근거가 약하다.
+    </p>
+
+    <div class="callout warn">
+      <strong>운영 판단:</strong> CUDA user-space는 컨테이너로 빠르게 올리고, host driver는 OS와 GPU 지원 범위가 확실한 브랜치로 고정한다.
+      이 분리가 컨테이너 기반 LLM serving 운영에서 가장 안전하다.
+    </div>
+  </section>
+
+  <section id="llm-frameworks">
+    <h2>5. vLLM/SGLang/Framework 생태계 관점</h2>
+
+    <h3>5.1 SGLang</h3>
+    <p>
+      SGLang은 이 검토에서 CUDA 13을 표준 축으로 강하게 밀어주는 근거다. 공식 설치 문서는
+      CUDA major version이 기본적으로 13이라고 설명하고, CUDA 12에서 설치하려면 PyTorch cu129,
+      <code>sglang-kernel</code>, <code>sgl-deep-gemm</code>을 CUDA 12.9 index에서 재설치하라고 안내한다.<sup><a href="#src-sglang">[7]</a></sup>
+      Docker 문서도 <code>lmsysorg/sglang:latest</code>와 <code>latest-runtime</code>을 기본으로 안내하며,
+      CUDA 12 환경에서는 <code>-cu12</code> 또는 <code>-cu129</code> suffix 이미지를 쓰라고 설명한다.<sup><a href="#src-sglang">[7]</a></sup>
+    </p>
+    <p>
+      따라서 SGLang 운영 표준은 <strong>CUDA 13 image를 1순위</strong>로 잡아야 한다. 단, 운영 배포에서는
+      <code>latest</code> 태그를 직접 쓰지 말고 사내 registry에 digest 고정 또는 날짜/버전 태그로 mirror하는 것이 바람직하다.
+    </p>
+
+    <h3>5.2 vLLM</h3>
+    <p>
+      vLLM은 SGLang보다 보수적인 상태다. stable 문서는 prebuilt wheel 설치에서 CUDA 12.9 예시를 기본으로 보여주며,
+      현재 binary가 CUDA 12.9와 public PyTorch release로 기본 컴파일된다고 설명한다. 동시에 CUDA 12.8 및 CUDA 13.0 binary도 제공한다.<sup><a href="#src-vllm">[8]</a></sup>
+      nightly도 default variant는 현재 CUDA 12.9이고, 다른 variant로 <code>cu130</code>을 제공한다.<sup><a href="#src-vllm">[8]</a></sup>
+    </p>
+    <p>
+      vLLM은 CUDA/PyTorch build configuration mismatch에 민감하다. 공식 문서도 CUDA version 또는 기존 PyTorch 설치가 다르면 source build가 필요할 수 있음을 언급한다.<sup><a href="#src-vllm">[8]</a></sup>
+      그러므로 vLLM은 <code>cu130</code>을 1순위로 검증하되, 특정 모델/커널/플러그인에서 문제가 생기면 <code>cu129</code> fallback을 유지해야 한다.
+    </p>
+
+    <h3>5.3 NVIDIA Framework Containers</h3>
+    <p>
+      NVIDIA optimized framework container support matrix도 CUDA 13.x로 이동 중이다. 26.06 container image는 CUDA 13.3.0 기반,
+      26.05/26.04는 CUDA 13.2.1 기반, 26.03은 CUDA 13.2.0 기반, 26.02/26.01은 CUDA 13.1.1 기반으로 표시된다.<sup><a href="#src-frameworks">[10]</a></sup>
+      이는 향후 PyTorch/JAX/TensorRT-LLM/Transformer Engine 계열이 CUDA 13.x를 전제로 최적화될 가능성이 크다는 신호다.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>프레임워크</th>
+          <th>현재 문서상 CUDA 축</th>
+          <th>권장 운영 방식</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>SGLang</td>
+          <td>CUDA 13 기본, CUDA 12는 별도 suffix/reinstall</td>
+          <td>CUDA 13 runtime 표준. CUDA 12.9 fallback은 장애 대응용.</td>
+        </tr>
+        <tr>
+          <td>vLLM</td>
+          <td>기본 cu129, cu130 variant 제공</td>
+          <td>cu130을 먼저 검증. 모델별 이슈가 있으면 cu129 fallback.</td>
+        </tr>
+        <tr>
+          <td>NVIDIA Framework Containers</td>
+          <td>26.xx가 CUDA 13.1~13.3 기반</td>
+          <td>CUDA 13 host-driver compatibility를 갖춘 R580 유지.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="os-choice">
+    <h2>6. OS 선택: RHEL 9.8 유지 vs RHEL 10.2 업그레이드</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>선택지</th>
+          <th>장점</th>
+          <th>리스크</th>
+          <th>판단</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>RHEL 9.8 유지</strong></td>
+          <td>
+            NVIDIA R580의 RHEL 9.8 공식 지원 범위와 일치. 기존 RHEL 9 운영 생태계, 보안 에이전트, Kubernetes, OFED, 스토리지 플러그인 호환성 검증 부담이 상대적으로 낮다.
+          </td>
+          <td>
+            RHEL 10 대비 kernel/GCC/glibc가 오래되었다. 향후 일부 최신 user-space 개발 도구는 RHEL 10을 더 선호할 수 있다.
+          </td>
+          <td><span class="status-good">운영 표준 권고</span></td>
+        </tr>
+        <tr>
+          <td><strong>RHEL 10.2 PoC</strong></td>
+          <td>
+            CUDA 13.3 validated OS에 RHEL 10.2도 포함. kernel 6.12, GCC 14.3, glibc 2.39로 최신 user-space와 잘 맞는다.<sup><a href="#src-cuda-linux">[2]</a></sup>
+          </td>
+          <td>
+            RDMA/OFED/GDS/보안 에이전트/모니터링/Kubernetes 구성의 현장 검증이 추가로 필요하다. A100/H100/L40S 운영 자체에는 필수 조건이 아니다.
+          </td>
+          <td><span class="status-warn">신규 구축 또는 차기 표준 PoC</span></td>
+        </tr>
+        <tr>
+          <td><strong>RHEL 9.8 + R595/R610</strong></td>
+          <td>
+            숫자상 더 최신 드라이버 브랜치라는 심리적 장점.
+          </td>
+          <td>
+            RHEL 9.8 공식 검증성과 충돌할 수 있다. CUDA 13 컨테이너 실행을 위해 반드시 필요하지 않다.
+          </td>
+          <td><span class="status-bad">표준안 비권장</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      Red Hat lifecycle 관점에서도 RHEL 9은 EOL 이슈가 없다. Red Hat은 RHEL 8/9/10에 대해 Full Support와 Maintenance Support를 포함한 10년 lifecycle을 제공한다고 설명한다.<sup><a href="#src-redhat-lifecycle">[11]</a></sup>
+      또한 RHEL 9.8은 EUS 계획 대상으로 언급된다.<sup><a href="#src-redhat-lifecycle">[11]</a></sup>
+      따라서 “EOL 때문에 RHEL 9.8을 피해야 한다”는 결론은 나오지 않는다.
+    </p>
+  </section>
+
+  <section id="risk-register">
+    <h2>7. 리스크 레지스터와 대응</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 20%;">리스크</th>
+          <th style="width: 20%;">대상</th>
+          <th>상세</th>
+          <th style="width: 22%;">대응</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Hopper VBIOS 초기화 문제</td>
+          <td>H100</td>
+          <td>R580.173.02 known issue: Hopper subrevision 3에서 VBIOS가 <code>96.00.68.00.xx</code>보다 오래되면 driver initialization 실패 가능.</td>
+          <td>H100 전체 노드의 VBIOS inventory 수집. 업데이트 전 maintenance window 확보.</td>
+        </tr>
+        <tr>
+          <td>DCGM 버전 불일치</td>
+          <td>전체</td>
+          <td>R580.173.02는 DCGM 4.3.x 이상과 호환. 이전 DCGM은 호환되지 않음.</td>
+          <td>DCGM agent/exporter를 4.3.x 이상으로 고정. Prometheus dashboard metric 변경 확인.</td>
+        </tr>
+        <tr>
+          <td>vLLM cu130 wheel compatibility</td>
+          <td>전체</td>
+          <td>vLLM은 CUDA/PyTorch build configuration에 민감. cu130 variant가 제공되지만 기본 binary는 cu129.</td>
+          <td>cu130을 우선 검증하고, 모델별 regression 발생 시 cu129 fallback 운영.</td>
+        </tr>
+        <tr>
+          <td>SGLang CUDA 13 dependency drift</td>
+          <td>전체</td>
+          <td>SGLang latest/latest-runtime은 CUDA 13 기본. floating tag 사용 시 예기치 않은 torch/kernel 업데이트 가능.</td>
+          <td>사내 registry에 digest 고정. 정기 업데이트 파이프라인에서만 승격.</td>
+        </tr>
+        <tr>
+          <td>FlashInfer backend issue</td>
+          <td>A100/H100/L40S</td>
+          <td>SGLang 문서는 FlashInfer 문제가 sm75+ 장치에서 발생하면 Triton/PyTorch backend fallback을 쓰라고 안내한다.<sup><a href="#src-sglang">[7]</a></sup></td>
+          <td><code>--attention-backend triton --sampling-backend pytorch</code> fallback path를 성능 저하와 함께 사전 검증.</td>
+        </tr>
+        <tr>
+          <td>L40S IOMMU/TCC 제한</td>
+          <td>L40S</td>
+          <td>R580 known issue에 L40S 등에서 Windows TCC mode의 IOMMU-based isolation 제한이 언급된다.</td>
+          <td>일반 Linux container inference에는 영향 낮음. GPU passthrough/Windows/vGPU 요구가 있으면 별도 검증.</td>
+        </tr>
+        <tr>
+          <td>RDMA/GDS/NCCL 불일치</td>
+          <td>다중 GPU/다중 노드</td>
+          <td>드라이버만 맞아도 OFED, NCCL, CUDA, Fabric Manager, switch firmware가 맞지 않으면 성능/안정성 이슈 발생 가능.</td>
+          <td>NCCL tests, all-reduce, all-gather, P2P bandwidth, IB latency, GDS smoke test를 release gate로 운영.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="validation-plan">
+    <h2>8. 검증 체크리스트</h2>
+    <h3>8.1 공통 호스트 검증</h3>
+    <pre><code>cat /etc/redhat-release
+uname -r
+gcc --version
+nvidia-smi
+nvidia-smi -q
+nvidia-smi topo -m
+modinfo nvidia | head
+systemctl status nvidia-persistenced
+dcgmi discovery -l
+dcgmi diag -r 1</code></pre>
+
+    <h3>8.2 컨테이너 런타임 검증</h3>
+    <pre><code>docker run --rm --gpus all nvidia/cuda:13.0.0-base-ubi9 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:13.0.0-devel-ubi9 nvcc --version
+docker run --rm --gpus all --ipc=host --shm-size 32g lmsysorg/sglang:latest-runtime \
+  python3 -m sglang.launch_server --help</code></pre>
+    <p class="small">
+      운영에서는 위 이미지 태그를 그대로 쓰기보다 검증 완료 digest를 사내 registry에 고정하는 것이 바람직하다.
+    </p>
+
+    <h3>8.3 vLLM cu130 검증</h3>
+    <pre><code>uv venv --python 3.12 --seed --managed-python
+source .venv/bin/activate
+UV_TORCH_BACKEND=cu130 uv pip install vllm
+python -m vllm.entrypoints.openai.api_server --help</code></pre>
+
+    <h3>8.4 SGLang CUDA 13 검증</h3>
+    <pre><code>uv venv --python 3.12 --seed --managed-python
+source .venv/bin/activate
+uv pip install --prerelease=allow sglang
+python -m sglang.launch_server --help</code></pre>
+
+    <h3>8.5 GPU별 smoke test 항목</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>GPU</th>
+          <th>필수 확인</th>
+          <th>성능/기능 확인</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A100</td>
+          <td>ECC, MIG mode, NVLink/NVSwitch, persistence mode</td>
+          <td>BF16/FP16 inference, FlashInfer/Triton backend, NCCL bandwidth</td>
+        </tr>
+        <tr>
+          <td>H100</td>
+          <td>VBIOS version, MIG mode, NVLink/NVSwitch, Fabric Manager</td>
+          <td>FP8 path, Hopper optimized kernels, large context/MoE serving</td>
+        </tr>
+        <tr>
+          <td>L40S</td>
+          <td>PCIe topology, ECC 가능 여부, persistence mode</td>
+          <td>FP8/BF16 inference, multimodal/video pipeline, backend fallback</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="final-decision">
+    <h2>9. 최종 결정</h2>
+    <div class="callout good">
+      <p><strong>최종 운영 표준:</strong></p>
+      <ul>
+        <li><strong>OS:</strong> RHEL 9.8</li>
+        <li><strong>Driver:</strong> NVIDIA Data Center Driver 580.173.02</li>
+        <li><strong>CUDA strategy:</strong> Host는 driver 중심, CUDA user-space는 container 중심</li>
+        <li><strong>SGLang:</strong> CUDA 13 기본 runtime 사용</li>
+        <li><strong>vLLM:</strong> cu130 우선 검증, cu129 fallback 유지</li>
+        <li><strong>Container runtime:</strong> NVIDIA Container Toolkit 1.19.x</li>
+        <li><strong>Monitoring:</strong> DCGM 4.3.x 이상</li>
+      </ul>
+    </div>
+    <p>
+      A100/H100/L40S 세 GPU 모두에 대해 이 표준은 적절하다. A100은 안정성, H100은 최신 CUDA 13/FP8/LLM 커널 최적화,
+      L40S는 Ada 기반 추론/멀티모달 워크로드에서 각각 타당성이 있다.
+      OS를 RHEL 10.2로 올리는 선택은 차기 표준 후보로 PoC할 가치가 있지만,
+      현재 A100/H100/L40S를 모두 안정적으로 운영하기 위한 필수 조건은 아니다.
+    </p>
+    <p>
+      따라서 지금 필요한 의사결정은 “RHEL 9.8에서 더 높은 미검증 드라이버를 쓸 것인가”가 아니라
+      “R580으로 host ABI와 OS 지원 범위를 안정화하고, CUDA 13 container를 얼마나 빠르게 검증/승격할 것인가”다.
+      그 관점에서는 본 보고서의 권장안이 가장 보수적이면서도 최신 LLM serving 생태계와 맞는다.
+    </p>
+  </section>
+
+  <section id="sources">
+    <h2>10. 출처 및 근거 문서</h2>
+    <ol class="footnotes">
+      <li id="src-cuda-release">
+        <strong>NVIDIA CUDA Toolkit Release Notes 13.3 Update 1</strong>:
+        CUDA 13.x minor compatibility 최소 드라이버 <code>&gt;=580</code>, CUDA 12.x 범위 <code>&gt;=525, &lt;580</code>, CUDA 13.3 toolkit packaged Linux driver <code>610.43.02</code> 표기.
+        <a href="https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html">https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html</a>
+      </li>
+      <li id="src-cuda-linux">
+        <strong>NVIDIA CUDA Installation Guide for Linux 13.3</strong>:
+        CUDA 13.3 Update 1 validated OS로 RHEL 9.8, kernel <code>5.14.0-687.15</code>, GCC <code>11.5.0</code>, glibc <code>2.34</code> 및 RHEL 10.2, kernel <code>6.12.0-211</code>, GCC <code>14.3.1</code>, glibc <code>2.39</code> 표기.
+        <a href="https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html">https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html</a>
+      </li>
+      <li id="src-r580">
+        <strong>NVIDIA Data Center GPU Driver R580.173.02 Release Notes</strong>:
+        Linux driver release date 2026-06-29, RHEL 9.y y&lt;=8 및 RHEL 10.x x&lt;=2 지원, CUDA 13.x API 지원, A100/H100/L40S 지원 GPU 목록.
+        <a href="https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-580-173-02/index.html">https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-580-173-02/index.html</a>
+      </li>
+      <li id="src-cuda-gpus">
+        <strong>NVIDIA CUDA GPU Compute Capability</strong>:
+        H100 compute capability 9.0, L40S 8.9, A100 8.0.
+        <a href="https://developer.nvidia.com/cuda/gpus">https://developer.nvidia.com/cuda/gpus</a>
+      </li>
+      <li id="src-r580-known">
+        <strong>NVIDIA R580.173.02 Known Issues</strong>:
+        Hopper subrevision 3 + VBIOS older than <code>96.00.68.00.xx</code>에서 초기화 실패 가능, DCGM 4.3.x 이상 요구, L40S 등 TCC/IOMMU isolation 제한 사항.
+        <a href="https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-580-173-02/index.html">https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-580-173-02/index.html</a>
+      </li>
+      <li id="src-container-toolkit">
+        <strong>NVIDIA Container Toolkit Platform Support</strong>:
+        최신 Container Toolkit이 RHEL 9.x 및 RHEL 10.x에서 tested/expected to work로 표시됨.
+        <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/supported-platforms.html">https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/supported-platforms.html</a>
+      </li>
+      <li id="src-sglang">
+        <strong>SGLang Installation Documentation</strong>:
+        CUDA major version 13이 기본. CUDA 12 사용 시 cu129 PyTorch, sglang-kernel, sgl-deep-gemm 재설치 안내. Docker도 CUDA 13 기본, CUDA 12는 <code>-cu12</code>/<code>-cu129</code> suffix 사용.
+        <a href="https://docs.sglang.io/docs/get-started/install">https://docs.sglang.io/docs/get-started/install</a>
+      </li>
+      <li id="src-vllm">
+        <strong>vLLM GPU Installation Documentation</strong>:
+        prebuilt wheel 기본 예시는 CUDA 12.9, CUDA 12.8/13.0 binary 제공, nightly 기본 cu129 및 cu130 variant 제공, CUDA/PyTorch build configuration mismatch 주의.
+        <a href="https://docs.vllm.ai/en/stable/getting_started/installation/gpu/">https://docs.vllm.ai/en/stable/getting_started/installation/gpu/</a>
+      </li>
+      <li id="src-cuda-compat">
+        <strong>NVIDIA CUDA Compatibility Guide</strong>:
+        CUDA driver compatibility 개념 및 minor version compatibility 참고 문서.
+        <a href="https://docs.nvidia.com/deploy/cuda-compatibility/latest/index.html">https://docs.nvidia.com/deploy/cuda-compatibility/latest/index.html</a>
+      </li>
+      <li id="src-frameworks">
+        <strong>NVIDIA Optimized Frameworks Support Matrix</strong>:
+        26.06 framework containers CUDA 13.3.0, 26.05/26.04 CUDA 13.2.1, 26.03 CUDA 13.2.0, 26.02/26.01 CUDA 13.1.1 기반.
+        <a href="https://docs.nvidia.com/deeplearning/frameworks/support-matrix/index.html">https://docs.nvidia.com/deeplearning/frameworks/support-matrix/index.html</a>
+      </li>
+      <li id="src-redhat-lifecycle">
+        <strong>Red Hat Enterprise Linux Life Cycle</strong>:
+        RHEL 8/9/10은 Full Support 및 Maintenance Support를 포함한 10년 lifecycle을 제공하며, RHEL 9.8 EUS planned 언급.
+        <a href="https://access.redhat.com/support/policy/updates/errata">https://access.redhat.com/support/policy/updates/errata</a>
+      </li>
+    </ol>
+  </section>
+</article>
+</main>
+</body>
+</html>
