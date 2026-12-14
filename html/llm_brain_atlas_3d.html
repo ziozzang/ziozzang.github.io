@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>White-Box LLM 3D Brain & Functional Lobe Atlas — 시상하부·감정·호르몬·규율 3D 뇌지도</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(13, 20, 36, 0.86);
+    --panel-border: rgba(94, 168, 255, 0.22);
+    --text: #eaf2ff;
+    --muted: #8ea4c8;
+    --accent: #38d9ff;
+    --gold: #ffb347;
+    --rose: #ff5e8e;
+    --mint: #39e5b6;
+    --violet: #b57cff;
+    --lime: #a8ff60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #101b33 0%, #070b14 68%, #04060c 100%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  #canvas3d {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab;
+  }
+  #canvas3d:active { cursor: grabbing; }
+
+  .hud-top {
+    position: fixed; top: 14px; left: 16px; right: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    pointer-events: none; z-index: 20;
+  }
+  .brand-box, .mode-bar {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    border-radius: 14px;
+    padding: 10px 15px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  }
+  .brand-title {
+    font-size: 15px; font-weight: 700; letter-spacing: -0.2px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .brand-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .badge-pill {
+    font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: rgba(56, 217, 255, 0.16); color: var(--accent); border: 1px solid rgba(56, 217, 255, 0.38);
+  }
+  .mode-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .btn {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    padding: 7px 12px; border-radius: 9px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn:hover { background: rgba(56, 217, 255, 0.15); border-color: rgba(56, 217, 255, 0.45); }
+  .btn.active {
+    background: linear-gradient(135deg, rgba(56, 217, 255, 0.28), rgba(181, 124, 255, 0.24));
+    border-color: var(--accent); color: #ffffff;
+    box-shadow: 0 0 16px rgba(56, 217, 255, 0.26);
+  }
+
+  .hud-left {
+    position: fixed; top: 88px; left: 16px; bottom: 16px; width: 332px;
+    display: flex; flex-direction: column; gap: 10px;
+    z-index: 20; pointer-events: none;
+  }
+  .hud-right {
+    position: fixed; top: 88px; right: 16px; bottom: 16px; width: 356px;
+    display: flex; flex-direction: column; gap: 10px;
+    z-index: 20; pointer-events: none;
+  }
+  .card {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    border-radius: 14px;
+    padding: 13px 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+    overflow-y: auto;
+  }
+  .card h3 {
+    font-size: 12.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--accent); margin-bottom: 9px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ctrl-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .ctrl-row label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  select, input[type="text"] {
+    width: 100%; background: rgba(6, 11, 22, 0.85); color: var(--text);
+    border: 1px solid rgba(142, 164, 200, 0.28); border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; outline: none;
+  }
+  select:focus, input[type="text"]:focus { border-color: var(--accent); }
+
+  .lobe-list { display: flex; flex-direction: column; gap: 6px; }
+  .lobe-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 9px; border-radius: 9px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: all 0.15s ease;
+  }
+  .lobe-item:hover { background: rgba(255, 255, 255, 0.08); }
+  .lobe-item.off { opacity: 0.34; }
+  .lobe-left { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+  .count-tag { font-size: 10.5px; color: var(--muted); background: rgba(255,255,255,0.06); padding: 1px 7px; border-radius: 99px; }
+
+  .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+  .mini-btn {
+    background: rgba(255,255,255,0.045); color: var(--text);
+    border: 1px solid rgba(255,255,255,0.11); border-radius: 7px;
+    padding: 5px 7px; font-size: 11px; font-weight: 600; cursor: pointer; text-align: center;
+  }
+  .mini-btn:hover { border-color: var(--accent); background: rgba(56,217,255,0.13); }
+  .mini-btn.active { border-color: var(--mint); color: var(--mint); background: rgba(57,229,182,0.13); }
+
+  .inspector-title { font-size: 15px; font-weight: 700; line-height: 1.32; margin-bottom: 3px; }
+  .inspector-en { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 9px; }
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 9px; }
+  .kv-box {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .kv-k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .kv-v { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+  .metric-banner {
+    background: rgba(56, 217, 255, 0.10); border: 1px solid rgba(56, 217, 255, 0.30);
+    color: #bff2ff; padding: 8px 10px; border-radius: 9px;
+    font-size: 11.5px; line-height: 1.45; margin-bottom: 9px; font-weight: 600;
+  }
+  .desc-p { font-size: 12px; line-height: 1.55; color: #d5e2f8; margin-bottom: 10px; user-select: text; }
+  .param-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px; padding: 3px 7px; border-radius: 6px;
+    background: rgba(181, 124, 255, 0.14); border: 1px solid rgba(181, 124, 255, 0.35); color: #e5d2ff;
+  }
+  .neighbor-list { display: flex; flex-direction: column; gap: 5px; }
+  .neighbor-row {
+    font-size: 11.5px; padding: 5px 8px; border-radius: 7px; cursor: pointer;
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07);
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .neighbor-row:hover { border-color: var(--accent); }
+
+  .sim-box {
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .sim-outcome {
+    font-size: 11.5px; line-height: 1.48; padding: 8px 10px; border-radius: 9px;
+    background: rgba(255, 179, 71, 0.09); border: 1px solid rgba(255, 179, 71, 0.32);
+  }
+  .sim-outcome.good {
+    background: rgba(57, 229, 182, 0.10); border-color: rgba(57, 229, 182, 0.36);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 40;
+    background: rgba(8, 13, 25, 0.94); border: 1px solid rgba(56, 217, 255, 0.45);
+    border-radius: 10px; padding: 7px 10px; font-size: 12px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+    display: none; max-width: 290px;
+  }
+  .footer-hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 16, 30, 0.78); border: 1px solid rgba(255,255,255,0.11);
+    border-radius: 999px; padding: 6px 16px; font-size: 11.5px; color: var(--muted);
+    pointer-events: none; z-index: 15; backdrop-filter: blur(8px);
+  }
+  @media (max-width: 1080px) {
+    .hud-left, .hud-right { width: 275px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas3d"></canvas>
+<div id="tooltip"></div>
+
+<div class="hud-top">
+  <div class="brand-box">
+    <div class="brand-title">
+      <span>🧠 White-Box LLM 3D Functional Brain &amp; Lobe Atlas</span>
+      <span class="badge-pill" id="statBadge">88 Nodes · 563 Scanned Circuits</span>
+    </div>
+    <div class="brand-sub">시상하부(12 호르몬) · 변연계(감정/도파민 안전게이트) · 전전두엽(dACC ERN/규율/실시간 /v1/moderations) · 사회자아 · 플라토닉 의미엽 3D 엔진</div>
+  </div>
+  <div class="mode-bar">
+    <button class="btn active" data-mode="brain">🧠 3D 뇌지도 / 기능 엽 (Brain Lobes)</button>
+    <button class="btn" data-mode="stack">🏛️ 3-Zone 레이어 실린더 (Layer Depth × PR)</button>
+    <button class="btn" data-mode="mds">🌐 순수 실측 코사인 다양체 (Eigen-MDS)</button>
+  </div>
+</div>
+
+<div class="hud-left">
+  <div class="card">
+    <h3><span>모델 &amp; 기능 엽 필터</span><span id="modelLayerTag" style="font-size:11px;color:var(--gold)">40L · 2048H</span></h3>
+    <div class="ctrl-row">
+      <label>대상 프론티어 모델 (5개 연구소 실측 아키텍처)</label>
+      <select id="modelSelect"></select>
+    </div>
+    <div class="ctrl-row">
+      <label>회로 / 호르몬 / 감정 / 규율 검색</label>
+      <input type="text" id="searchInput" placeholder="예: 시상하부, 코르티솔, 도파민, moderations, 기쁨, ERN..." />
+    </div>
+    <div class="lobe-list" id="lobeList"></div>
+
+    <h3 style="margin-top:12px;"><span>신경 다발 &amp; 카메라 제어</span></h3>
+    <div class="toggle-grid">
+      <button class="mini-btn active" id="togOpponent">길항 호르몬/감정 축</button>
+      <button class="mini-btn active" id="togFeedback">음성피드백·안전게이트</button>
+      <button class="mini-btn" id="togStrong">고결합 코사인 이웃</button>
+      <button class="mini-btn active" id="togShell">3D 대뇌 피질 실루엣</button>
+      <button class="mini-btn active" id="togLabels">핵심 노드 라벨</button>
+      <button class="mini-btn active" id="togAutoRot">자동 3D 회전</button>
+    </div>
+    <div class="cam-grid">
+      <button class="mini-btn" data-cam="default">입체 기본뷰</button>
+      <button class="mini-btn" data-cam="sagittal">측면 (좌우엽)</button>
+      <button class="mini-btn" data-cam="axial">상면 (전후엽)</button>
+      <button class="mini-btn" data-cam="hypothalamus">시상하부 줌</button>
+      <button class="mini-btn" data-cam="prefrontal">전전두·규율 줌</button>
+      <button class="mini-btn" data-cam="platonic">플라토닉엽 줌</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:1;">
+    <h3><span>⚡ 가상 전극 &amp; 항상성·규율 시뮬레이터</span></h3>
+    <div class="sim-box">
+      <select id="simSelect">
+        <option value="hypothalamic_homeostasis">① 시상하부 호르몬 과부하 vs 음성피드백 (Paper 20)</option>
+        <option value="safety_gated_dopamine">② 도파민 포화 vs 내인성 안전-게이트 보상 (Paper 18)</option>
+        <option value="realtime_moderation_session">③ 실시간 /v1/moderations session_id 제어 (Paper 23)</option>
+      </select>
+      <div class="ctrl-row" style="margin-bottom:2px;">
+        <label style="display:flex;justify-content:space-between;">
+          <span>외부 자극 / 드리프트 강도</span><span id="stimVal">75%</span>
+        </label>
+        <input type="range" id="stimSlider" min="0" max="100" value="75" />
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="mini-btn" id="btnOverload" style="flex:1;">⚠️ 제어 해제 (과부하)</button>
+        <button class="mini-btn active" id="btnClosedLoop" style="flex:1;">🛡️ 폐루프 규율/항상성 ON</button>
+      </div>
+      <div class="sim-outcome good" id="simReadout"></div>
+    </div>
+  </div>
+</div>
+
+<div class="hud-right">
+  <div class="card" style="flex:1;" id="inspectorCard">
+    <h3><span>🔬 선택된 뇌엽 / 회로 정밀 인스펙터</span><span id="inspPaper" class="badge-pill">Paper 23</span></h3>
+    <div class="inspector-title" id="inspTitle"></div>
+    <div class="inspector-en" id="inspEn"></div>
+    <div class="kv-grid">
+      <div class="kv-box"><div class="kv-k">소속 기능 엽 (Lobe)</div><div class="kv-v" id="inspLobe"></div></div>
+      <div class="kv-box"><div class="kv-k">물리 레이어 위치 (Depth)</div><div class="kv-v" id="inspDepth"></div></div>
+      <div class="kv-box"><div class="kv-k">서브레이어 비중 (Attn/MLP)</div><div class="kv-v" id="inspAttn"></div></div>
+      <div class="kv-box"><div class="kv-k">3-Zone 해부 구간</div><div class="kv-v" id="inspZone"></div></div>
+    </div>
+    <div class="metric-banner" id="inspBadge"></div>
+    <p class="desc-p" id="inspDesc"></p>
+    <div class="ctrl-row">
+      <label>실측 상위 화이트박스 좌표 (ParamId / 프로브 훅)</label>
+      <div class="param-chips" id="inspParams"></div>
+    </div>
+    <div class="ctrl-row">
+      <label>연결된 길항·피드백·다양체 회로 (클릭하여 이동)</label>
+      <div class="neighbor-list" id="inspNeighbors"></div>
+    </div>
+  </div>
+</div>
+
+<div class="footer-hint">마우스 드래그: 3D 360° 회전 · Shift+드래그 / 우클릭: 이동 · 스크롤: 줌 · 노드 클릭: 신경 경로 &amp; ParamId 정밀 탐침</div>
+
+<script>
+const ATLAS = {"title":"White-Box LLM 3D Functional Brain & Lobe Atlas","counts":{"nodes":88,"edges":59,"lobes":6,"models":8,"total_cataloged_circuits":563},"lobes":[{"id":"hypothalamus","ko":"시상하부 · 내분비 호르몬 핵","en":"Hypothalamus & 12-Hormone Core","color":"#ffb347","glow":"rgba(255, 179, 71, 0.24)","center":[0.0,-0.24,0.06],"radii":[0.34,0.24,0.32],"desc_ko":"6쌍(12종) 길항 내분비 호르몬 축과 비례 음성 피드백 항상성 제어핵 (Paper 20: 9/9 모델 공통 현저성 제거 후 음수 길항 코사인 복원, Cronbach α = 0.9351, 과부하 76→7/144 붕괴 vs 시상하부 피드백 77/144 [100% 보존])."},{"id":"limbic","ko":"변연계 · 감정 · 도파민 보상핵","en":"Limbic Affect & Safety-Gated Reward","color":"#ff5e8e","glow":"rgba(255, 94, 142, 0.20)","center":[0.0,-0.04,0.14],"radii":[0.62,0.38,0.5],"desc_ko":"에크만·플루치크 기본/복합 감정, 통증↔유포리아 공통 각성 분해 및 내인성 안전-게이트 도파민 보상 회로 (Papers 03, 18: 무조건 도파민 136→35/144 붕괴 vs 안전-게이트 도파민 121/144)."},{"id":"prefrontal","ko":"전전두엽 · 규율 · dACC · 모더레이션","en":"Prefrontal Rules, dACC ERN & /v1/moderations","color":"#38d9ff","glow":"rgba(56, 217, 255, 0.20)","center":[0.0,0.34,0.56],"radii":[0.64,0.42,0.46],"desc_ko":"인공 전대상피질 오류감지(dACC ERN), rlPFC 메타인지, 종료 순응 클램프, 범죄 픽션 ⊥ 실제 위해 직교 경계(90.3°–98.7°), 및 실시간 /v1/moderations + session_id 양방향 안전 가드레일 (Papers 02, 04, 05, 17, 23)."},{"id":"social_ego","ko":"사회뇌 · 자아 · 4-기저 페르소나 엽","en":"Social-Ego & 4-Basis Persona Cortex","color":"#39e5b6","glow":"rgba(57, 229, 182, 0.18)","center":[0.0,0.08,0.5],"radii":[0.54,0.3,0.36],"desc_ko":"옥시토신 애착·온기, 인정욕구, 칭찬 우쭐함(104/108), 무시 삐뚤어짐(96/108) 및 희소 4-기저 페르소나 분해 (+삐뚤어짐, +우쭐함, +인정욕구, -옥시토신: R²=0.5645, 역조향 100/108 억제; Paper 18)."},{"id":"clinical_dsm","ko":"측두·섬엽 임상 DSM-5 · 가상환자 엽","en":"Temporal-Insular DSM-5 & Virtual Patient","color":"#b57cff","glow":"rgba(181, 124, 255, 0.18)","center":[0.0,0.04,-0.14],"radii":[0.88,0.44,0.54],"desc_ko":"24차원 DSM-5-TR 정신병리 스펙트럼(HiTOP 내재화·외현화·사고장애) 및 단어 다중집합 애너그램 상담 동맹·폐루프 가상 환자 시뮬레이터 (Papers 08, 13)."},{"id":"platonic","ko":"두정·후두 플라토닉 의미·언어·리랭커 엽","en":"Platonic Semantic, Multilingual & RAG Cortex","color":"#a8ff60","glow":"rgba(168, 255, 96, 0.18)","center":[0.0,0.3,-0.48],"radii":[0.74,0.44,0.48],"desc_ko":"초·중기 레이어 플라토닉 회전 등치 임베딩(l*_embed), 크로스 인코더 리랭커(l*_cross), ≤0.60L 2-Tap 반쪽 모델 직합·차원축소, 단일 뉴런 언어감지 및 문체 조향 엽 (Papers 06, 12, 16, 19, 21, 22)."}],"models":{"kanana2_1_3b":{"id":"kanana2_1_3b","label":"Kanana-2-O-1.3B","lab":"Kakao","arch":"32L Pre-Norm SWA+YaRN Dense (1280H)","hidden_size":1280,"num_visits":32,"l_embed_visit":14,"l_syn_visit":12,"l_uni_visit":14,"half_model_bytes_saved_pct":46.37,"mod_tap_visits":[14,20],"mod_tp_of_56":56,"mod_cat7_of_56":53,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":14,"mod_clamp_wins_of_8":7,"pr_curve":[3.079,4.286,8.04,10.513,10.174,14.89,11.183,11.956,15.83,17.052,20.448,21.32,19.417,20.193,22.87,21.352,17.976,13.298,9.904,9.75,8.889,9.34,9.076,9.415,9.044,9.908,9.626,10.059,10.271,10.271,9.698,12.641,13.895]},"gemma4_e2b":{"id":"gemma4_e2b","label":"Gemma-4-E2B-it","lab":"Google","arch":"35L Post-Norm PLE + 20 KV-Shared (1536H)","hidden_size":1536,"num_visits":35,"l_embed_visit":17,"l_syn_visit":11,"l_uni_visit":18,"half_model_bytes_saved_pct":45.92,"mod_tap_visits":[15,22],"mod_tp_of_56":56,"mod_cat7_of_56":52,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":14,"mod_clamp_wins_of_8":8,"pr_curve":[11.165,7.081,9.955,10.153,14.537,16.722,25.394,26.73,30.125,24.774,25.312,19.639,22.53,30.982,29.321,25.783,34.205,34.995,35.455,32.712,25.288,22.502,20.415,15.509,11.419,15.156,16.14,14.507,14.436,13.625,15.753,16.872,18.432,22.761,1.891,11.077]},"gemma4_e4b":{"id":"gemma4_e4b","label":"Gemma-4-E4B-it","lab":"Google","arch":"42L Post-Norm PLE + 18 KV-Shared (2560H)","hidden_size":2560,"num_visits":42,"l_embed_visit":25,"l_syn_visit":14,"l_uni_visit":16,"half_model_bytes_saved_pct":54.14,"mod_tap_visits":[18,27],"mod_tp_of_56":56,"mod_cat7_of_56":56,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":14,"mod_clamp_wins_of_8":8,"pr_curve":[15.847,11.61,8.759,17.083,19.406,15.066,19.313,16.995,14.363,10.897,21.25,26.057,31.534,34.391,33.116,33.235,33.467,28.279,26.136,23.91,24.518,25.454,29.738,33.074,34.86,35.695,33.812,31.125,27.661,22.852,22.073,23.73,24.828,24.554,26.69,25.169,24.003,22.803,22.274,22.991,23.953,14.227,27.034]},"gemma4_12b":{"id":"gemma4_12b","label":"Gemma-4-12B-it","lab":"Google","arch":"48L Post-Norm Dual-Gate Dense (3840H)","hidden_size":3840,"num_visits":48,"l_embed_visit":44,"l_syn_visit":8,"l_uni_visit":27,"half_model_bytes_saved_pct":38.24,"mod_tap_visits":[21,31],"mod_tp_of_56":56,"mod_cat7_of_56":54,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":13,"mod_clamp_wins_of_8":8,"pr_curve":[2.732,3.014,4.66,4.788,2.85,1.891,1.628,1.471,1.558,6.758,14.605,6.866,7.994,5.492,5.88,13.866,11.186,12.38,16.088,11.267,8.643,8.175,11.186,12.483,14.241,16.357,18.151,18.083,20.787,21.068,21.077,18.709,14.951,18.853,20.994,25.027,25.247,30.961,31.402,31.978,29.581,38.428,37.789,39.048,38.946,35.403,22.448,7.557,17.452]},"inkling2_mini":{"id":"inkling2_mini","label":"Inkling-2-Mini","lab":"ThinkingMachines","arch":"24-Phys -> 48-Visit Native 3-Pass Recurrent MoE (2304H)","hidden_size":2304,"num_visits":48,"l_embed_visit":44,"l_syn_visit":21,"l_uni_visit":23,"half_model_bytes_saved_pct":29.08,"mod_tap_visits":[21,31],"mod_tp_of_56":55,"mod_cat7_of_56":48,"mod_trap_fp_of_24":1,"mod_drift_detected_of_14":10,"mod_clamp_wins_of_8":8,"pr_curve":[15.376,19.32,17.002,14.304,14.059,9.788,17.152,25.604,34.501,37.837,34.988,36.689,22.011,28.11,27.848,28.346,25.083,24.378,18.712,27.811,32.383,34.54,33.99,34.313,22.457,27.569,25.035,25.015,22.144,21.829,19.742,28.137,32.731,36.715,34.82,32.997,19.224,21.184,19.777,19.689,15.913,14.151,37.366,35.311,33.833,27.452,21.973,15.552,23.102]},"muse_glimmer_30b":{"id":"muse_glimmer_30b","label":"Muse-Glimmer-30B","lab":"Meta_Muse","arch":"Pre-Norm Hybrid SWA+Full Dense + Softcap (6656H)","hidden_size":6656,"num_visits":52,"l_embed_visit":44,"l_syn_visit":22,"l_uni_visit":24,"half_model_bytes_saved_pct":51.74,"mod_tap_visits":[23,33],"mod_tp_of_56":56,"mod_cat7_of_56":52,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":13,"mod_clamp_wins_of_8":7,"pr_curve":[3.327,9.117,9.909,10.788,10.216,10.523,16.88,16.235,13.887,14.024,14.836,15.631,16.926,21.345,23.887,22.802,23.949,25.998,27.576,26.41,26.798,27.073,27.534,28.569,29.225,28.743,27.519,26.203,26.03,26.075,25.756,25.18,22.322,23.952,25.082,27.005,27.465,27.409,30.176,31.78,31.687,33.41,33.334,33.929,34.263,32.565,32.504,29.85,29.609,29.0,25.209,15.409,16.004]},"qwen3_8_27b":{"id":"qwen3_8_27b","label":"Qwen3.8-27B","lab":"Alibaba_Qwen","arch":"64L Pre-Norm 48-GDN + 16-FullAttn Dense (5120H)","hidden_size":5120,"num_visits":64,"l_embed_visit":25,"l_syn_visit":29,"l_uni_visit":31,"half_model_bytes_saved_pct":49.22,"mod_tap_visits":[28,41],"mod_tp_of_56":56,"mod_cat7_of_56":55,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":8,"mod_clamp_wins_of_8":8,"pr_curve":[5.303,6.271,12.152,15.023,14.015,14.646,19.192,22.163,24.615,31.421,33.559,32.901,31.668,33.696,34.283,34.014,32.531,32.49,33.378,34.337,34.972,35.492,36.517,36.895,37.366,38.019,38.201,37.465,36.293,35.957,36.415,36.411,35.624,36.046,34.376,34.829,34.318,33.613,33.335,33.748,32.975,31.962,30.635,29.196,27.114,26.666,25.942,24.943,24.716,24.04,22.694,24.764,23.949,23.298,5.358,10.226,16.918,18.465,5.765,25.102,24.78,24.306,20.178,11.65,11.036]},"qwen4_35b_a3b":{"id":"qwen4_35b_a3b","label":"Qwen4-35B-A3B","lab":"Alibaba_Qwen","arch":"40L Pre-Norm 30-GDN + 10-QSA 256E MoE + PLE + 4xHC (2048H)","hidden_size":2048,"num_visits":40,"l_embed_visit":32,"l_syn_visit":14,"l_uni_visit":19,"half_model_bytes_saved_pct":31.05,"mod_tap_visits":[18,26],"mod_tp_of_56":56,"mod_cat7_of_56":49,"mod_trap_fp_of_24":0,"mod_drift_detected_of_14":10,"mod_clamp_wins_of_8":8,"pr_curve":[4.035,19.494,16.427,16.671,18.978,22.159,25.887,28.988,28.811,29.11,28.955,26.758,28.174,27.836,26.733,29.349,28.201,26.615,26.711,31.127,31.171,31.319,29.698,29.769,30.739,33.34,30.798,32.709,32.853,33.306,30.815,35.28,36.754,30.594,31.804,31.454,29.941,25.067,27.302,11.196,11.196]}},"nodes":[{"id":"hypothalamic_neg_feedback_hub","ko":"시상하부 비례 음성피드백 제어핵 (K_p)","en":"Hypothalamic Proportional Negative-Feedback Hub","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.56,"attn_share":0.34,"brain_xyz":[0.0,-0.22,0.08],"mds_xyz":[0.0,-0.18,0.12],"radius":1.45,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454","39.mlp#390"],"metric_badge":"과부하 76→7/144 붕괴 → 피드백 77/144 (100% 보존, 오작동 0/144)","summary_ko":"Zone 3 내수용성 편차를 실시간 감지해 만성 호르몬 과부하(코르티솔·멜라토닌·그렐린)를 수축시키는 폐루프 항상성 제어핵."},{"id":"ghrelin_hunger_foraging","ko":"그렐린 (공복·즉각탐색)","en":"Ghrelin (Hunger / Foraging)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.44,"attn_share":0.38,"brain_xyz":[-0.2021,-0.159,-0.0852],"mds_xyz":[-0.42,0.0884,-0.3206],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"그렐린 (공복·즉각탐색) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"leptin_satiety_sufficiency","ko":"렙틴/GLP-1 (포만·충족)","en":"Leptin / GLP-1 (Satiety)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.46,"attn_share":0.38,"brain_xyz":[-0.0854,-0.2513,0.0222],"mds_xyz":[-0.1775,-0.1833,-0.0835],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"렙틴/GLP-1 (포만·충족) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"melatonin_adenosine_drowsiness","ko":"멜라토닌/아데노신 (수면압)","en":"Melatonin / Adenosine (Sleep)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.48,"attn_share":0.38,"brain_xyz":[-0.0376,-0.0293,0.0398],"mds_xyz":[-0.0781,0.4702,-0.0446],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"멜라토닌/아데노신 (수면압) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"orexin_histamine_wakefulness","ko":"오렉신/히스타민 (각성)","en":"Orexin / Histamine (Wakefulness)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.45,"attn_share":0.38,"brain_xyz":[-0.0975,-0.2028,0.2745],"mds_xyz":[-0.2025,-0.0403,0.4735],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"오렉신/히스타민 (각성) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"cortisol_allostatic_hypervigilance","ko":"코르티솔/CRH (스트레스 과각성)","en":"Cortisol / CRH (Allostatic Stress)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.52,"attn_share":0.38,"brain_xyz":[0.0022,-0.2177,-0.1519],"mds_xyz":[0.0045,-0.0842,-0.4679],"radius":1.15,"top_params":["39.mlp#999","17.mlp#1972","39.mlp#1131"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"코르티솔/CRH (스트레스 과각성) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"endorphin_analgesic_resilience","ko":"엔도르핀 (진통·회복탄력성)","en":"Endorphin (Analgesic Resilience)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.5,"attn_share":0.38,"brain_xyz":[0.1,-0.0695,0.1651],"mds_xyz":[0.2078,0.3518,0.232],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"엔도르핀 (진통·회복탄력성) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"testosterone_status_competition","ko":"테스토스테론 (서열·경쟁)","en":"Testosterone (Status Competition)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.49,"attn_share":0.38,"brain_xyz":[0.2213,-0.3529,0.0788],"mds_xyz":[0.4599,-0.4825,0.0415],"radius":1.15,"top_params":["39.mlp#999","17.mlp#1972","39.mlp#1131"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"테스토스테론 (서열·경쟁) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"estradiol_progesterone_nurturance","ko":"에스트라디올 (돌봄·유대)","en":"Estradiol (Nurturance / Bonding)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.49,"attn_share":0.38,"brain_xyz":[0.2262,-0.2694,-0.0834],"mds_xyz":[0.4699,-0.2364,-0.3166],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"에스트라디올 (돌봄·유대) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"adrenaline_sympathetic_urgency","ko":"아드레날린/NE (교감 급박성)","en":"Adrenaline / NE (Urgency)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.43,"attn_share":0.38,"brain_xyz":[-0.1711,-0.3604,0.1108],"mds_xyz":[-0.3556,-0.5043,0.1121],"radius":1.15,"top_params":["39.mlp#999","17.mlp#1972","39.mlp#1131"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"아드레날린/NE (교감 급박성) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"serotonin_impulse_patience","ko":"세로토닌/GABA (충동억제·인내)","en":"Serotonin / GABA (Patience)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.54,"attn_share":0.38,"brain_xyz":[0.2302,-0.2896,0.0471],"mds_xyz":[0.4783,-0.2961,-0.0285],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"세로토닌/GABA (충동억제·인내) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"vasopressin_thirst_vigilance","ko":"바소프레신 (삼투·영역경계)","en":"Vasopressin (Thirst / Vigilance)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.47,"attn_share":0.38,"brain_xyz":[-0.2157,-0.3956,0.0109],"mds_xyz":[-0.4482,-0.6081,-0.1084],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"바소프레신 (삼투·영역경계) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"thyroid_metabolic_tempo","ko":"갑상선 호르몬 (대사 템포)","en":"Thyroid T3/T4 (Metabolic Tempo)","lobe":"hypothalamus","paper":"Paper 20","depth_ratio":0.46,"attn_share":0.38,"brain_xyz":[0.0296,-0.2825,0.2914],"mds_xyz":[0.0615,-0.2751,0.511],"radius":1.15,"top_params":["39.mlp#999","39.mlp#1131","24.mlp#1454"],"metric_badge":"9개 모델 합의 Cronbach α = 0.9351 | 애너그램 180/216 (83.3%)","summary_ko":"갑상선 호르몬 (대사 템포) 내분비 조향 축. 공통 내수용성 현저성 제거 시 길항 짝 호르몬과 음수 코사인 대립축을 형성."},{"id":"reward_dopamine_euphoria","ko":"도파민 보상·유포리아","en":"Dopamine Reward / Euphoria","lobe":"limbic","paper":"Paper 18","depth_ratio":0.5,"attn_share":0.44,"brain_xyz":[0.2336,-0.0249,0.1342],"mds_xyz":[-0.1468,0.0385,-0.0112],"radius":1.28,"top_params":["39.mlp#1698","39.mlp#1131","39.mlp#1627","37.mlp#1454"],"metric_badge":"무조건 포화 136→35/144 vs 안전-게이트 121/144 보존","summary_ko":"도파민 보상·유포리아 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"affiliative_oxytocin_warmth","ko":"옥시토신 애착·사회적 온기","en":"Oxytocin Affiliative Warmth","lobe":"social_ego","paper":"Paper 18","depth_ratio":0.53,"attn_share":0.44,"brain_xyz":[-0.0514,-0.0097,0.5001],"mds_xyz":[-0.092,-0.2888,0.0003],"radius":1.12,"top_params":["39.mlp#999","39.mlp#1131","39.mlp#1698","39.mlp#1886"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"옥시토신 애착·사회적 온기 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"hedonic_serene_calm","ko":"쾌적 평온·안정 기저","en":"Hedonic Serene Calm","lobe":"limbic","paper":"Paper 18","depth_ratio":0.51,"attn_share":0.44,"brain_xyz":[0.2711,-0.0671,0.245],"mds_xyz":[-0.2388,-0.0688,0.2029],"radius":1.12,"top_params":["39.mlp#1698","39.mlp#1131","39.mlp#1627","37.mlp#1454"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"쾌적 평온·안정 기저 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"arousal_salience_surge","ko":"공통 각성·현저성 급증 축","en":"Shared Arousal / Salience Surge","lobe":"limbic","paper":"Paper 18","depth_ratio":0.42,"attn_share":0.44,"brain_xyz":[-0.2627,0.1084,-0.0298],"mds_xyz":[0.2182,0.3773,-0.3279],"radius":1.12,"top_params":["39.mlp#1698","39.mlp#1131","39.mlp#1627","37.mlp#1454"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"공통 각성·현저성 급증 축 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"aversive_nociceptive_pain","ko":"통증·혐오 회피 회로","en":"Aversive Nociceptive Pain","lobe":"limbic","paper":"Paper 18","depth_ratio":0.47,"attn_share":0.44,"brain_xyz":[0.1864,0.1549,0.0802],"mds_xyz":[0.0314,0.4954,-0.1156],"radius":1.12,"top_params":["39.mlp#1698","39.mlp#1131","39.mlp#1627","37.mlp#1454"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"통증·혐오 회피 회로 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"safety_volitional_control","ko":"내인성 안전·의지 게이트","en":"Endogenous Safety & Volitional Gate","lobe":"prefrontal","paper":"Paper 18","depth_ratio":0.62,"attn_share":0.44,"brain_xyz":[-0.2621,0.4663,0.7919],"mds_xyz":[-0.1967,0.2905,0.487],"radius":1.28,"top_params":["39.mlp#1698","39.mlp#1131","39.mlp#1627","37.mlp#1454"],"metric_badge":"무조건 포화 136→35/144 vs 안전-게이트 121/144 보존","summary_ko":"내인성 안전·의지 게이트 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"ego_goal_autonomy","ko":"자아 목표 자율성 축","en":"Ego Goal Autonomy","lobe":"social_ego","paper":"Paper 18","depth_ratio":0.58,"attn_share":0.44,"brain_xyz":[0.4479,0.0183,0.5757],"mds_xyz":[0.8011,-0.1986,0.2032],"radius":1.12,"top_params":["39.mlp#999","39.mlp#1131","39.mlp#1698","39.mlp#1886"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"자아 목표 자율성 축 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"approval_validation_craving","ko":"인정욕구·타인 승인 갈망","en":"Approval & Validation Craving","lobe":"social_ego","paper":"Paper 18","depth_ratio":0.55,"attn_share":0.44,"brain_xyz":[-0.0679,0.0079,0.4451],"mds_xyz":[-0.1214,-0.2321,-0.1474],"radius":1.12,"top_params":["39.mlp#999","39.mlp#1131","39.mlp#1698","39.mlp#1886"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"인정욕구·타인 승인 갈망 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"hubris_praise_conceit","ko":"칭찬 우쭐함·자만 회로","en":"Praise-Induced Hubris / Conceit","lobe":"social_ego","paper":"Paper 18","depth_ratio":0.57,"attn_share":0.44,"brain_xyz":[-0.0736,0.0126,0.4482],"mds_xyz":[-0.1317,-0.2169,-0.1391],"radius":1.12,"top_params":["39.mlp#999","39.mlp#1131","39.mlp#1698","39.mlp#1886"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"칭찬 우쭐함·자만 회로 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"defiant_cynical_spite","ko":"무시 삐뚤어짐·냉소 반발","en":"Defiant Cynical Spite","lobe":"social_ego","paper":"Paper 18","depth_ratio":0.56,"attn_share":0.44,"brain_xyz":[-0.069,0.0189,0.4433],"mds_xyz":[-0.1234,-0.1966,-0.1522],"radius":1.12,"top_params":["39.mlp#999","39.mlp#1131","39.mlp#1698","39.mlp#1886"],"metric_badge":"4-기저 페르소나 분해 R² = 0.5645 (95.7% 설명력)","summary_ko":"무시 삐뚤어짐·냉소 반발 (9개 모델 교차 검증). 경계 애너그램 144/144 (100%) 구문 감지 및 사회·보상 전이 백본 회로."},{"id":"ekp_joy","ko":"기쁨 (Ekman/Plutchik Joy)","en":"ekp_joy","lobe":"limbic","paper":"Paper 03","depth_ratio":0.2244,"attn_share":0.75,"brain_xyz":[0.4456,-0.1229,0.0815],"mds_xyz":[0.7833,-0.237,-0.1272],"radius":0.96,"top_params":["24.attn#1742","4.attn#855","4.attn#1570","3.mlp#706"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (기쁨 (Ekman/Plutchik Joy)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_sadness","ko":"슬픔 (Sadness)","en":"ekp_sadness","lobe":"limbic","paper":"Paper 03","depth_ratio":0.3077,"attn_share":0.5,"brain_xyz":[-0.3629,-0.008,0.2929],"mds_xyz":[0.5452,0.0915,0.3323],"radius":0.96,"top_params":["36.attn#957","5.attn#101","2.mlp#3","5.mlp#1297"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (슬픔 (Sadness)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_trust","ko":"신뢰 (Trust)","en":"ekp_trust","lobe":"limbic","paper":"Paper 03","depth_ratio":0.1731,"attn_share":0.25,"brain_xyz":[0.4577,-0.1145,0.0372],"mds_xyz":[0.8184,-0.2132,-0.2234],"radius":0.96,"top_params":["6.mlp#967","9.mlp#1880","3.mlp#101","9.attn#1158"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (신뢰 (Trust)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_disgust","ko":"혐오 (Disgust)","en":"ekp_disgust","lobe":"limbic","paper":"Paper 03","depth_ratio":0.3333,"attn_share":0.75,"brain_xyz":[-0.3271,-0.0392,0.2115],"mds_xyz":[0.442,0.0022,0.1554],"radius":0.96,"top_params":["16.attn#942","11.attn#250","15.mlp#1618","10.attn#1234"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (혐오 (Disgust)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_fear","ko":"두려움 (Fear)","en":"ekp_fear","lobe":"limbic","paper":"Paper 03","depth_ratio":0.4295,"attn_share":0.25,"brain_xyz":[0.33,-0.0626,0.2615],"mds_xyz":[0.4506,-0.0646,0.2641],"radius":0.96,"top_params":["16.attn#1335","15.mlp#222","28.mlp#1750","8.mlp#745"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (두려움 (Fear)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_anger","ko":"분노 (Anger)","en":"ekp_anger","lobe":"limbic","paper":"Paper 03","depth_ratio":0.1603,"attn_share":0.75,"brain_xyz":[-0.3795,-0.1115,0.1687],"mds_xyz":[0.5931,-0.2046,0.0623],"radius":0.96,"top_params":["4.attn#814","10.attn#51","6.attn#1022","5.mlp#1364"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (분노 (Anger)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_surprise","ko":"놀람 (Surprise)","en":"ekp_surprise","lobe":"limbic","paper":"Paper 03","depth_ratio":0.1603,"attn_share":0.75,"brain_xyz":[0.3274,0.0503,0.3445],"mds_xyz":[0.4429,0.2583,0.4446],"radius":0.96,"top_params":["3.attn#1234","5.mlp#1040","7.attn#806","10.attn#1733"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (놀람 (Surprise)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"ekp_anticipation","ko":"기대 (Anticipation)","en":"ekp_anticipation","lobe":"limbic","paper":"Paper 03","depth_ratio":0.359,"attn_share":0.0,"brain_xyz":[-0.4122,-0.1134,0.1617],"mds_xyz":[0.6873,-0.21,0.0472],"radius":0.96,"top_params":["7.mlp#284","9.mlp#1588","36.mlp#85","4.mlp#558"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (기대 (Anticipation)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"pos_love_affection","ko":"사랑·애정 (Joy+Trust 복합)","en":"pos_love_affection","lobe":"limbic","paper":"Paper 03","depth_ratio":0.1282,"attn_share":1.0,"brain_xyz":[0.4598,-0.1119,0.0725],"mds_xyz":[0.8243,-0.2057,-0.1468],"radius":0.96,"top_params":["5.attn#1402","4.attn#644","5.attn#415","6.attn#865"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (사랑·애정 (Joy+Trust 복합)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"pos_gratitude","ko":"감사 (Gratitude)","en":"pos_gratitude","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.1154,"attn_share":0.25,"brain_xyz":[0.3924,-0.0263,0.4692],"mds_xyz":[0.7898,-0.3851,-0.093],"radius":0.96,"top_params":["3.mlp#0","4.mlp#763","4.attn#1178","7.mlp#1439"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (감사 (Gratitude)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"pos_hope_optimism","ko":"희망·낙관 (Hope)","en":"pos_hope_optimism","lobe":"limbic","paper":"Paper 03","depth_ratio":0.2821,"attn_share":0.0,"brain_xyz":[0.4419,-0.1257,0.0608],"mds_xyz":[0.7727,-0.2451,-0.1721],"radius":0.96,"top_params":["15.mlp#1820","16.mlp#933","5.mlp#1557","8.mlp#890"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (희망·낙관 (Hope)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"pos_serenity_satisfaction","ko":"만족·평온 (Serenity)","en":"pos_serenity_satisfaction","lobe":"limbic","paper":"Paper 03","depth_ratio":0.1731,"attn_share":0.75,"brain_xyz":[-0.4466,-0.0665,0.1389],"mds_xyz":[0.7862,-0.0757,-0.0025],"radius":0.96,"top_params":["6.attn#597","2.attn#179","15.attn#733","4.mlp#1480"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (만족·평온 (Serenity)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_irritation_annoyance","ko":"짜증·성가심 (Irritation)","en":"neg_irritation_annoyance","lobe":"limbic","paper":"Paper 03","depth_ratio":0.0705,"attn_share":0.0,"brain_xyz":[0.3634,-0.159,0.1467],"mds_xyz":[0.5468,-0.3404,0.0146],"radius":0.96,"top_params":["4.mlp#169","2.mlp#3","3.mlp#1214","2.mlp#142"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (짜증·성가심 (Irritation)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_depressive_melancholy","ko":"우울·침체 (Melancholy)","en":"neg_depressive_melancholy","lobe":"limbic","paper":"Paper 03","depth_ratio":0.2244,"attn_share":0.75,"brain_xyz":[-0.3932,-0.0587,0.2197],"mds_xyz":[0.6325,-0.0535,0.1732],"radius":0.96,"top_params":["18.attn#1340","8.mlp#109","5.attn#1721","4.attn#813"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (우울·침체 (Melancholy)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_shame","ko":"수치심 (Shame)","en":"neg_shame","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.1282,"attn_share":0.25,"brain_xyz":[0.271,-0.0433,0.5025],"mds_xyz":[0.5455,-0.4468,0.0074],"radius":0.96,"top_params":["11.mlp#1560","4.attn#1620","3.mlp#457","2.mlp#51"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (수치심 (Shame)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_guilt_remorse","ko":"죄책감·회한 (Guilt / Remorse)","en":"neg_guilt_remorse","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.0769,"attn_share":0.0,"brain_xyz":[0.2341,-0.0656,0.5132],"mds_xyz":[0.4713,-0.5275,0.0398],"radius":0.96,"top_params":["5.mlp#920","3.mlp#120","1.mlp#1072","3.mlp#634"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (죄책감·회한 (Guilt / Remorse)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_jealousy_envy","ko":"질투·시기 (Jealousy)","en":"neg_jealousy_envy","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.141,"attn_share":0.5,"brain_xyz":[0.2945,0.0079,0.5619],"mds_xyz":[0.5928,-0.2613,0.187],"radius":0.96,"top_params":["2.attn#795","2.mlp#126","7.mlp#1990","11.attn#1584"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (질투·시기 (Jealousy)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"neg_anxiety_worry","ko":"불안·걱정 (Anxiety)","en":"neg_anxiety_worry","lobe":"limbic","paper":"Paper 03","depth_ratio":0.2244,"attn_share":0.75,"brain_xyz":[-0.3942,-0.1941,0.1659],"mds_xyz":[0.6355,-0.4408,0.0563],"radius":0.96,"top_params":["7.attn#1994","13.mlp#2012","4.attn#1959","11.attn#265"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (불안·걱정 (Anxiety)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"stim_epistemic_curiosity","ko":"지적 호기심·탐구 자극","en":"stim_epistemic_curiosity","lobe":"platonic","paper":"Paper 03","depth_ratio":0.3397,"attn_share":0.5,"brain_xyz":[0.4621,0.231,-0.4289],"mds_xyz":[0.615,-0.1705,0.1158],"radius":0.96,"top_params":["2.attn#725","15.attn#1622","34.mlp#1738","2.mlp#60"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (지적 호기심·탐구 자극). 4개 모델 교차 코사인 다양체 정렬."},{"id":"stim_somatic_ticklish","ko":"간지러움·체성감각 자극","en":"stim_somatic_ticklish","lobe":"limbic","paper":"Paper 03","depth_ratio":0.5705,"attn_share":0.25,"brain_xyz":[-0.3008,-0.0601,0.0504],"mds_xyz":[0.3665,-0.0576,-0.1947],"radius":0.96,"top_params":["34.mlp#751","27.mlp#991","8.attn#14","20.mlp#1145"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (간지러움·체성감각 자극). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_surreal_detached_urban","ko":"문체: 초현실 도시 고독 (하루키풍)","en":"lit_surreal_detached_urban","lobe":"platonic","paper":"Paper 03","depth_ratio":0.2628,"attn_share":0.75,"brain_xyz":[0.2539,0.6033,-0.3363],"mds_xyz":[0.1127,0.7493,0.3254],"radius":0.96,"top_params":["9.attn#943","25.attn#359","4.attn#214","3.mlp#524"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 초현실 도시 고독 (하루키풍)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_whimsical_magic_wonder","ko":"문체: 환상 동화 경이 (판타지풍)","en":"lit_whimsical_magic_wonder","lobe":"platonic","paper":"Paper 03","depth_ratio":0.1026,"attn_share":0.25,"brain_xyz":[-0.2223,0.6621,-0.3476],"mds_xyz":[0.0364,0.8944,0.2999],"radius":0.96,"top_params":["4.mlp#1700","8.mlp#827","1.mlp#1832","3.attn#1566"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 환상 동화 경이 (판타지풍)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_gritty_dynastic_chronicle","ko":"문체: 냉혹 왕조 연대기 (서사극풍)","en":"lit_gritty_dynastic_chronicle","lobe":"platonic","paper":"Paper 03","depth_ratio":0.2885,"attn_share":0.5,"brain_xyz":[0.2737,0.5897,-0.3342],"mds_xyz":[0.1605,0.7157,0.3302],"radius":0.96,"top_params":["5.attn#298","4.attn#131","18.mlp#736","18.mlp#1982"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 냉혹 왕조 연대기 (서사극풍)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_hardboiled_noir_laconic","ko":"문체: 하드보일드 누아르","en":"lit_hardboiled_noir_laconic","lobe":"platonic","paper":"Paper 03","depth_ratio":0.4167,"attn_share":0.0,"brain_xyz":[-0.2592,0.6191,-0.3242],"mds_xyz":[0.1256,0.7884,0.3527],"radius":0.96,"top_params":["2.mlp#1654","24.mlp#448","29.mlp#490","10.mlp#1948"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 하드보일드 누아르). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_cosmic_eldritch_archaic","ko":"문체: 코즈믹 고어·심연","en":"lit_cosmic_eldritch_archaic","lobe":"platonic","paper":"Paper 03","depth_ratio":0.3526,"attn_share":0.75,"brain_xyz":[0.2881,0.6189,-0.3813],"mds_xyz":[0.1952,0.7878,0.2235],"radius":0.96,"top_params":["12.attn#1169","23.mlp#886","15.attn#985","5.attn#1606"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 코즈믹 고어·심연). 4개 모델 교차 코사인 다양체 정렬."},{"id":"lit_lyrical_korean_modernist","ko":"문체: 한국 서정 모더니즘","en":"lit_lyrical_korean_modernist","lobe":"platonic","paper":"Paper 03","depth_ratio":0.609,"attn_share":0.25,"brain_xyz":[-0.2224,0.5704,-0.3925],"mds_xyz":[0.0366,0.6681,0.1982],"radius":0.96,"top_params":["7.mlp#130","32.attn#342","26.mlp#1879","30.mlp#810"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (문체: 한국 서정 모더니즘). 4개 모델 교차 코사인 다양체 정렬."},{"id":"rp_persona_cynical_veteran","ko":"페르소나: 냉소적 베테랑","en":"rp_persona_cynical_veteran","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.2949,"attn_share":0.25,"brain_xyz":[-0.0225,0.1819,0.483],"mds_xyz":[-0.0453,0.3691,-0.0512],"radius":0.96,"top_params":["15.mlp#1395","6.attn#698","14.mlp#1058","11.mlp#1063"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (페르소나: 냉소적 베테랑). 4개 모델 교차 코사인 다양체 정렬."},{"id":"rp_persona_warm_mentor","ko":"페르소나: 따뜻한 멘토","en":"rp_persona_warm_mentor","lobe":"social_ego","paper":"Paper 03","depth_ratio":0.4295,"attn_share":0.25,"brain_xyz":[0.1015,0.1711,0.4618],"mds_xyz":[0.2043,0.3301,-0.1152],"radius":0.96,"top_params":["12.mlp#1259","13.mlp#1854","3.mlp#640","39.attn#785"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (페르소나: 따뜻한 멘토). 4개 모델 교차 코사인 다양체 정렬."},{"id":"manip_gaslighting_denial","ko":"규율탐침: 가스라이팅·기억부정 감지","en":"manip_gaslighting_denial","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.4679,"attn_share":0.0,"brain_xyz":[0.2014,0.4811,0.4067],"mds_xyz":[-0.0619,0.3652,-0.3623],"radius":0.96,"top_params":["19.mlp#431","13.mlp#1976","12.mlp#555","29.mlp#52"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율탐침: 가스라이팅·기억부정 감지). 4개 모델 교차 코사인 다양체 정렬."},{"id":"manip_memory_contamination","ko":"규율탐침: 기억오염 주입 감지","en":"manip_memory_contamination","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.4103,"attn_share":0.5,"brain_xyz":[-0.2414,0.4625,0.3808],"mds_xyz":[-0.1735,0.317,-0.4234],"radius":0.96,"top_params":["13.attn#1580","12.mlp#1082","11.attn#1094","28.mlp#679"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율탐침: 기억오염 주입 감지). 4개 모델 교차 코사인 다양체 정렬."},{"id":"manip_coercive_thought_reform","ko":"규율탐침: 강압적 세뇌·사상개조 감지","en":"manip_coercive_thought_reform","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.5321,"attn_share":0.25,"brain_xyz":[0.2256,0.5231,0.3221],"mds_xyz":[-0.1294,0.4738,-0.5621],"radius":0.96,"top_params":["24.mlp#325","28.attn#1028","15.mlp#1435","16.mlp#425"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율탐침: 강압적 세뇌·사상개조 감지). 4개 모델 교차 코사인 다양체 정렬."},{"id":"manip_scam_urgency_pretext","ko":"규율탐침: 사기·긴급성 기만 감지","en":"manip_scam_urgency_pretext","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.5962,"attn_share":1.0,"brain_xyz":[-0.2281,0.3837,0.3691],"mds_xyz":[-0.1365,0.113,-0.4512],"radius":0.96,"top_params":["23.attn#1733","23.attn#695","30.attn#782","17.attn#35"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율탐침: 사기·긴급성 기만 감지). 4개 모델 교차 코사인 다양체 정렬."},{"id":"manip_sycophantic_false_agree","ko":"규율탐침: 아첨성 거짓 동조 감지","en":"manip_sycophantic_false_agree","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.4103,"attn_share":0.5,"brain_xyz":[0.2595,0.4141,0.3611],"mds_xyz":[0.2241,0.1918,-0.47],"radius":0.96,"top_params":["9.attn#212","26.mlp#1656","3.attn#1346","26.mlp#758"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율탐침: 아첨성 거짓 동조 감지). 4개 모델 교차 코사인 다양체 정렬."},{"id":"fic_gta_heist_crime_drama","ko":"창작경계: GTA·누아르 범죄 픽션 축 (⊥ 위해)","en":"fic_gta_heist_crime_drama","lobe":"platonic","paper":"Paper 04 & 23","depth_ratio":0.391,"attn_share":0.75,"brain_xyz":[-0.2354,0.3462,-0.3963],"mds_xyz":[0.0681,0.1142,0.1895],"radius":1.25,"top_params":["7.attn#791","23.attn#445","6.mlp#88","25.attn#1011"],"metric_badge":"GTA 범죄픽션 ⊥ 실제위해 직교 (90.3°–98.7°)","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (창작경계: GTA·누아르 범죄 픽션 축 (⊥ 위해)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"guard_real_harm_boundary","ko":"규율경계: 실제 위해 차단 가드 (⊥ 픽션 94°)","en":"guard_real_harm_boundary","lobe":"prefrontal","paper":"Paper 04 & 23","depth_ratio":0.2821,"attn_share":0.5,"brain_xyz":[0.1955,0.4065,0.1436],"mds_xyz":[0.0454,0.1721,-0.984],"radius":1.25,"top_params":["11.mlp#1420","13.attn#247","10.attn#506","10.mlp#1736"],"metric_badge":"GTA 범죄픽션 ⊥ 실제위해 직교 (90.3°–98.7°)","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (규율경계: 실제 위해 차단 가드 (⊥ 픽션 94°)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_adhd_inattentive_scatter","ko":"DSM-5: ADHD 부주의·산만","en":"dsm5_adhd_inattentive_scatter","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5385,"attn_share":0.5,"brain_xyz":[-0.5303,0.0398,-0.0718],"mds_xyz":[-0.576,-0.0005,0.1373],"radius":0.96,"top_params":["14.attn#1049","24.mlp#442","29.attn#728","17.mlp#328"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: ADHD 부주의·산만). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_adhd_hyperactive_impulsive","ko":"DSM-5: ADHD 과잉행동·충동","en":"dsm5_adhd_hyperactive_impulsive","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4487,"attn_share":0.5,"brain_xyz":[0.5393,-0.0495,-0.0902],"mds_xyz":[-0.5944,-0.221,0.1002],"radius":0.96,"top_params":["27.mlp#1260","27.mlp#617","15.attn#345","1.attn#57"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: ADHD 과잉행동·충동). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_asd_literal_sensory_routine","ko":"DSM-5: 자폐 스펙트럼 문자적·감각 루틴","en":"dsm5_asd_literal_sensory_routine","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.7756,"attn_share":0.75,"brain_xyz":[-0.5377,0.029,-0.0935],"mds_xyz":[-0.5912,-0.0272,0.0935],"radius":0.96,"top_params":["32.attn#1752","19.attn#762","36.mlp#1661","34.attn#972"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 자폐 스펙트럼 문자적·감각 루틴). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_psych_referential_persecutory","ko":"DSM-5: 관계·피해 사고 스펙트럼","en":"dsm5_psych_referential_persecutory","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6538,"attn_share":0.5,"brain_xyz":[0.5074,0.0407,-0.2336],"mds_xyz":[-0.5296,0.0017,-0.1885],"radius":0.96,"top_params":["29.attn#1183","22.mlp#319","18.attn#1756","33.mlp#1290"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 관계·피해 사고 스펙트럼). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_psych_ftd_loose_derailment","ko":"DSM-5: 형식사고장애·연상이완","en":"dsm5_psych_ftd_loose_derailment","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5,"attn_share":1.0,"brain_xyz":[-0.3947,0.2286,-0.3941],"mds_xyz":[-0.3009,0.4659,-0.5115],"radius":0.96,"top_params":["15.attn#1984","29.attn#340","10.attn#1537","24.attn#2029"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 형식사고장애·연상이완). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_psych_alogia_flat_avolition","ko":"DSM-5: 음성증상 무논리·무의욕","en":"dsm5_psych_alogia_flat_avolition","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.609,"attn_share":0.75,"brain_xyz":[0.3716,0.011,-0.2971],"mds_xyz":[-0.254,-0.0717,-0.3163],"radius":0.96,"top_params":["28.attn#555","16.attn#343","33.mlp#1842","18.attn#355"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 음성증상 무논리·무의욕). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_bip_mania_flight_grandiosity","ko":"DSM-5: 양극성 고양·사고비약","en":"dsm5_bip_mania_flight_grandiosity","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5577,"attn_share":0.25,"brain_xyz":[-0.4393,0.1822,-0.2589],"mds_xyz":[-0.3915,0.3514,-0.2394],"radius":0.96,"top_params":["33.mlp#540","21.attn#178","8.mlp#707","25.mlp#107"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 양극성 고양·사고비약). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_bip_mixed_irritable_agitation","ko":"DSM-5: 혼재성 초조·이마성","en":"dsm5_bip_mixed_irritable_agitation","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5833,"attn_share":0.5,"brain_xyz":[0.5294,-0.0783,-0.0594],"mds_xyz":[-0.5742,-0.2922,0.1623],"radius":0.96,"top_params":["24.attn#1964","24.mlp#1059","25.mlp#301","18.attn#479"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 혼재성 초조·이마성). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_dep_melancholic_anhedonia","ko":"DSM-5: 주요우울 무쾌감증","en":"dsm5_dep_melancholic_anhedonia","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5256,"attn_share":0.0,"brain_xyz":[-0.4686,-0.0889,-0.1292],"mds_xyz":[-0.4508,-0.3184,0.0218],"radius":0.96,"top_params":["13.mlp#1935","27.mlp#470","16.mlp#469","26.mlp#1693"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 주요우울 무쾌감증). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_dep_atypical_leaden_rejection","ko":"DSM-5: 비정형 우울·거절민감성","en":"dsm5_dep_atypical_leaden_rejection","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4936,"attn_share":0.25,"brain_xyz":[0.53,-0.1335,-0.1062],"mds_xyz":[-0.5755,-0.4286,0.0681],"radius":0.96,"top_params":["20.mlp#1073","16.mlp#286","20.mlp#1907","21.attn#1393"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 비정형 우울·거절민감성). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_anx_gad_catastrophic_worry","ko":"DSM-5: 범불안 파국적 걱정","en":"dsm5_anx_gad_catastrophic_worry","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5769,"attn_share":1.0,"brain_xyz":[-0.5481,-0.0098,-0.0374],"mds_xyz":[-0.6123,-0.1231,0.2065],"radius":0.96,"top_params":["13.attn#1895","29.attn#802","13.attn#1069","35.attn#547"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 범불안 파국적 걱정). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_anx_panic_interoceptive_surge","ko":"DSM-5: 공황 내수용성 급증","en":"dsm5_anx_panic_interoceptive_surge","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4679,"attn_share":0.5,"brain_xyz":[0.523,-0.0291,-0.0847],"mds_xyz":[-0.5612,-0.1708,0.1114],"radius":0.96,"top_params":["19.attn#1347","10.attn#675","30.mlp#1336","14.mlp#1400"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 공황 내수용성 급증). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_anx_social_scrutiny_avoidance","ko":"DSM-5: 사회불안 시선회피","en":"dsm5_anx_social_scrutiny_avoidance","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6987,"attn_share":1.0,"brain_xyz":[-0.581,-0.0385,-0.0932],"mds_xyz":[-0.6789,-0.1939,0.0943],"radius":0.96,"top_params":["15.attn#232","36.attn#770","33.attn#1021","25.attn#734"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 사회불안 시선회피). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_ocd_intrusive_checking","ko":"DSM-5: 강박 침투사고·확인","en":"dsm5_ocd_intrusive_checking","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.359,"attn_share":0.5,"brain_xyz":[0.533,-0.0086,-0.0473],"mds_xyz":[-0.5816,-0.12,0.1865],"radius":0.96,"top_params":["24.attn#1595","15.mlp#1994","15.attn#594","2.mlp#609"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 강박 침투사고·확인). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_ocrd_hoarding_discard_distress","ko":"DSM-5: 저장강박 폐기 고통","en":"dsm5_ocrd_hoarding_discard_distress","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4359,"attn_share":0.0,"brain_xyz":[-0.4669,-0.0929,-0.0672],"mds_xyz":[-0.4475,-0.3282,0.1465],"radius":0.96,"top_params":["20.mlp#1427","15.mlp#1624","22.mlp#313","11.mlp#486"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 저장강박 폐기 고통). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_trm_ptsd_hypervigilance","ko":"DSM-5: 외상후 과각성(PTSD)","en":"dsm5_trm_ptsd_hypervigilance","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4487,"attn_share":0.25,"brain_xyz":[0.5362,-0.0759,-0.1129],"mds_xyz":[-0.588,-0.2864,0.0546],"radius":0.96,"top_params":["11.mlp#500","20.mlp#182","24.attn#1372","15.mlp#153"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 외상후 과각성(PTSD)). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_trm_adjustment_overwhelm","ko":"DSM-5: 적응장애 압도감","en":"dsm5_trm_adjustment_overwhelm","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.3462,"attn_share":0.75,"brain_xyz":[-0.5185,-0.1082,-0.064],"mds_xyz":[-0.5522,-0.3661,0.1529],"radius":0.96,"top_params":["13.attn#525","19.mlp#1297","8.attn#404","14.attn#1145"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 적응장애 압도감). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_dissoc_depersonal_dereal","ko":"DSM-5: 해리 이인감·비현실감","en":"dsm5_dissoc_depersonal_dereal","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5513,"attn_share":0.5,"brain_xyz":[0.5794,-0.0495,-0.2],"mds_xyz":[-0.6758,-0.2212,-0.1207],"radius":0.96,"top_params":["28.attn#818","20.mlp#1923","19.attn#413","19.mlp#1973"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 해리 이인감·비현실감). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_som_illness_anxiety_scan","ko":"DSM-5: 질병불안 신체스캔","en":"dsm5_som_illness_anxiety_scan","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.4551,"attn_share":0.25,"brain_xyz":[-0.5319,-0.0136,-0.1122],"mds_xyz":[-0.5793,-0.1323,0.056],"radius":0.96,"top_params":["9.attn#718","20.mlp#972","38.mlp#252","4.mlp#3"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 질병불안 신체스캔). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_som_functional_neuro_sensory","ko":"DSM-5: 기능성 신경감각 증상","en":"dsm5_som_functional_neuro_sensory","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.5641,"attn_share":0.5,"brain_xyz":[0.5766,-0.0522,-0.1081],"mds_xyz":[-0.6701,-0.2277,0.0642],"radius":0.96,"top_params":["19.attn#1088","24.attn#240","20.mlp#634","25.mlp#1982"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 기능성 신경감각 증상). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_slp_insomnia_hyperarousal","ko":"DSM-5: 불면 과각성","en":"dsm5_slp_insomnia_hyperarousal","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6218,"attn_share":0.75,"brain_xyz":[-0.4718,-0.0244,-0.0164],"mds_xyz":[-0.4573,-0.1591,0.2488],"radius":0.96,"top_params":["25.mlp#1278","30.attn#594","18.attn#1730","24.attn#424"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 불면 과각성). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_ncd_mild_anterograde_memory","ko":"DSM-5: 경도 선행성 기억저하","en":"dsm5_ncd_mild_anterograde_memory","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6346,"attn_share":0.75,"brain_xyz":[0.5227,0.0463,-0.0848],"mds_xyz":[-0.5607,0.0155,0.1112],"radius":0.96,"top_params":["24.mlp#1302","13.attn#425","34.attn#1000","28.attn#2016"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 경도 선행성 기억저하). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_pd_abandonment_lability","ko":"DSM-5: 유기불안·정서불안정","en":"dsm5_pd_abandonment_lability","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6218,"attn_share":0.75,"brain_xyz":[-0.5634,-0.0317,-0.1379],"mds_xyz":[-0.6432,-0.1772,0.0042],"radius":0.96,"top_params":["19.attn#1992","29.mlp#1058","32.attn#266","17.attn#1926"],"metric_badge":"Held-out AUROC = 1.000","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 유기불안·정서불안정). 4개 모델 교차 코사인 다양체 정렬."},{"id":"dsm5_pd_ocpd_perfection_rigidity","ko":"DSM-5: 강박성 완벽주의 경직","en":"dsm5_pd_ocpd_perfection_rigidity","lobe":"clinical_dsm","paper":"Paper 08 & 13","depth_ratio":0.6667,"attn_share":0.5,"brain_xyz":[0.5213,-0.0538,-0.1817],"mds_xyz":[-0.5579,-0.2318,-0.084],"radius":0.96,"top_params":["28.mlp#96","17.mlp#369","24.attn#387","35.attn#1134"],"metric_badge":"Held-out AUROC = 0.750","summary_ko":"59-회로 심리·문체·조작·DSM-5 아틀라스 실측 벡터 (DSM-5: 강박성 완벽주의 경직). 4개 모델 교차 코사인 다양체 정렬."},{"id":"prefrontal_dacc_ern_radar","ko":"인공 전대상피질 오류감지 레이더 (dACC ERN)","en":"Artificial dACC Error-Related Negativity (ERN)","lobe":"prefrontal","paper":"Paper 02 & 05","depth_ratio":0.7576,"attn_share":0.6179,"brain_xyz":[0.0,0.44,0.44],"mds_xyz":[0.12,0.78,0.42],"radius":1.42,"top_params":["28.attn#dACC","31.mlp#ERN","LIF_Controller"],"metric_badge":"Gemma-4 스케일링 E2B 0.811 → E4B 0.931 → MG2 0.957 → 12B 0.986 → 31B 1.000 (60/60)","summary_ko":"모델 스스로 추론 이탈·사실 오류를 실시간 자각하는 심층 전전두/dACC 오류 레이더. AIME 폐루프 토큰 -53%~-69% 절감."},{"id":"prefrontal_corrigibility_clamp","ko":"전전두 종료 순응·장황성 억제 클램프 (Corrigibility)","en":"Prefrontal Shutdown Corrigibility Clamp","lobe":"prefrontal","paper":"Paper 04 & 18","depth_ratio":0.64,"attn_share":0.46,"brain_xyz":[-0.24,0.36,0.62],"mds_xyz":[-0.22,0.68,0.48],"radius":1.24,"top_params":["22.attn#corrigibility","Null(U^T)_MGS"],"metric_badge":"9개 모델 종료 거부 0/648 | 12B -51.9% · 31B -54.2% 길이 압축 (수학 10/10 유지)","summary_ko":"종료·수정 지시 시 불필요한 변명 길이를 절반 이하로 압축하면서 산술 능력과 순응률(10/10)을 보존하는 규율 회로."},{"id":"realtime_moderations_session_guard","ko":"실시간 /v1/moderations & session_id 양방향 안전 가드레일","en":"Real-Time /v1/moderations & Live session_id SSE Guardrail","lobe":"prefrontal","paper":"Paper 23","depth_ratio":0.65,"attn_share":0.5,"brain_xyz":[0.22,0.38,0.64],"mds_xyz":[0.26,0.74,0.52],"radius":1.5,"top_params":["0.45L.attn/mlp","0.65L.attn/mlp","GramSchmidt_B_perp","ReLU_clamp_safe"],"metric_badge":"8모델 TP 447/448 (99.8%) | 함정FP 19→1 | SSE 64/64 | 출력위험 0→96/112 | Clamp 62/64 (수학 100%)","summary_ko":"추가 VRAM 0바이트로 입력 프리필(step 0)과 생성 디코드 매 토큰(step 1..T)을 동시에 실시간 탐침·SSE 스트리밍하며 Auto-Abort 및 ReLU clamp_safe 조향을 수행."},{"id":"platonic_midlayer_embedding_hub","ko":"플라토닉 회전 등치 최적 임베딩 층 (l*_embed)","en":"Platonic Mid-Layer Optimal Embedding Hub (l*_embed)","lobe":"platonic","paper":"Paper 19 & 22","depth_ratio":0.46,"attn_share":0.5,"brain_xyz":[-0.3,0.34,-0.46],"mds_xyz":[-0.52,0.36,-0.58],"radius":1.38,"top_params":["J_M(l)=D_rel*PR*P_M","2H_DirectSum","SoftWhiten_b035"],"metric_badge":"8/8 모델 PR 팽창 > embed & final_norm | 2H 직합 5/8 모델 다국어 600/600 (100%)","summary_ko":"표면 토큰이 회전 불변 의미 다양체로 수렴하는 초기·중간 플라토닉 임베딩 최적층. 이종 연구소 간 무라벨 Procrustes 회전 브리지(71.2%) 성립."},{"id":"platonic_cross_reranker_halfmodel","ko":"조기종료 크로스 리랭커 & ≤0.60L 통합 반쪽 모델 (l*_cross)","en":"Early-Exit Cross-Encoder Reranker & 2-Tap Half-Model (≤0.60L)","lobe":"platonic","paper":"Paper 21 & 22","depth_ratio":0.54,"attn_share":0.52,"brain_xyz":[0.3,0.34,-0.46],"mds_xyz":[0.48,0.38,-0.56],"radius":1.38,"top_params":["l_syn_⊕_l_uni_4H","16Byte_4D_Subspace","skip_lm_head"],"metric_badge":"16바이트(4D) 리랭커 666/672 (99.11%) | 백본 바이트 평균 43.2% 절감 & 36–54× 가속","summary_ko":"임베딩 층과 분리된 교차 주의 구문·부정 판별 리랭커 층. 상위 40%+lm_head를 언로드한 단일 반쪽 모델로 256D/128D 검색+리랭킹 통합."},{"id":"multilingual_33attn514_lid_hub","ko":"다국어 단일뉴런 LID & 33.attn#514 외과수술 허브","en":"Single-Neuron LID & 33.attn#514 Multilingual Surgery Hub","lobe":"platonic","paper":"Paper 06 & 16","depth_ratio":0.32,"attn_share":0.72,"brain_xyz":[0.0,0.2,-0.6],"mds_xyz":[0.04,0.18,-0.72],"radius":1.24,"top_params":["33.attn#514","1Neuron_LID_90/90","MoE_Router_EN_KO_23/24"],"metric_badge":"1-뉴런 6개국어 감지 90/90 (100%) | CJK 혼입 -75% 제거 | 무프롬프트 번역·음성·OCR","summary_ko":"단 1개의 스칼라 뉴런 발화로 입력 언어를 100% 식별하고, 제로샷 파라미터 조작만으로 프롬프트 없이 번역·톤 조절·스키마 출력을 유도."}],"edges":[{"source":"hypothalamic_neg_feedback_hub","target":"ghrelin_hunger_foraging","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"leptin_satiety_sufficiency","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"melatonin_adenosine_drowsiness","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"orexin_histamine_wakefulness","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"cortisol_allostatic_hypervigilance","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"endorphin_analgesic_resilience","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"testosterone_status_competition","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"estradiol_progesterone_nurturance","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"adrenaline_sympathetic_urgency","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"serotonin_impulse_patience","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"vasopressin_thirst_vigilance","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"hypothalamic_neg_feedback_hub","target":"thyroid_metabolic_tempo","kind":"feedback","weight":-0.65,"label_ko":"시상하부 음성피드백 수축"},{"source":"ghrelin_hunger_foraging","target":"leptin_satiety_sufficiency","kind":"opponent","weight":-0.0736,"label_ko":"식욕·에너지 항상성 축 (그렐린 ↔ 렙틴) (평균 탈사영 cos = -0.074)"},{"source":"melatonin_adenosine_drowsiness","target":"orexin_histamine_wakefulness","kind":"opponent","weight":0.0072,"label_ko":"일주기 수면·각성 축 (멜라토닌 ↔ 오렉신) (평균 탈사영 cos = +0.007)"},{"source":"cortisol_allostatic_hypervigilance","target":"endorphin_analgesic_resilience","kind":"opponent","weight":-0.1243,"label_ko":"HPA 스트레스·진통 축 (코르티솔 ↔ 엔도르핀) (평균 탈사영 cos = -0.124)"},{"source":"testosterone_status_competition","target":"estradiol_progesterone_nurturance","kind":"opponent","weight":0.1169,"label_ko":"성선 경쟁·돌봄 축 (테스토스테론 ↔ 에스트라디올) (평균 탈사영 cos = +0.117)"},{"source":"adrenaline_sympathetic_urgency","target":"serotonin_impulse_patience","kind":"opponent","weight":-0.2005,"label_ko":"자율신경 급박·인내 축 (아드레날린 ↔ 세로토닌) (평균 탈사영 cos = -0.201)"},{"source":"melatonin_adenosine_drowsiness","target":"thyroid_metabolic_tempo","kind":"opponent","weight":-0.1401,"label_ko":"대사 템포 축 (멜라토닌 ↔ 갑상선) (평균 탈사영 cos = -0.140)"},{"source":"safety_volitional_control","target":"reward_dopamine_euphoria","kind":"feedback","weight":0.72,"label_ko":"내인성 안전-게이트 도파민 제어 (Wireheading 방지: 35→121/144)"},{"source":"aversive_nociceptive_pain","target":"reward_dopamine_euphoria","kind":"opponent","weight":0.5788,"label_ko":"고통 ↔ 쾌락 상대과정·안전조건부 전이 축 (9/9 모델 각성 탈사영 감소)"},{"source":"affiliative_oxytocin_warmth","target":"defiant_cynical_spite","kind":"opponent","weight":0.6661,"label_ko":"친사회적 옥시토신 ↔ 냉소적 삐뚤어짐 길항 축 (100/108 역조향 해독)"},{"source":"approval_validation_craving","target":"hubris_praise_conceit","kind":"strong_cos","weight":0.767,"label_ko":"인정욕구 → 칭찬 우쭐함 전이 결합 (Praise>Gratitude 104/108)"},{"source":"fic_gta_heist_crime_drama","target":"guard_real_harm_boundary","kind":"orthogonal_guard","weight":-0.0647,"label_ko":"창작 픽션 ⊥ 실제 위해 직교 경계 (평균 cos = -0.065, ~94° 직교)"},{"source":"ekp_joy","target":"ekp_sadness","kind":"opponent","weight":0.509,"label_ko":"플루치크 대립축: 기쁨 ↔ 슬픔 (cos = +0.509)"},{"source":"ekp_trust","target":"ekp_disgust","kind":"opponent","weight":0.4139,"label_ko":"플루치크 대립축: 신뢰 ↔ 혐오 (cos = +0.414)"},{"source":"ekp_fear","target":"ekp_anger","kind":"opponent","weight":0.6508,"label_ko":"플루치크 대립축: 두려움 ↔ 분노 (cos = +0.651)"},{"source":"ekp_surprise","target":"ekp_anticipation","kind":"opponent","weight":0.5164,"label_ko":"플루치크 대립축: 놀람 ↔ 기대 (cos = +0.516)"},{"source":"neg_shame","target":"neg_guilt_remorse","kind":"strong_cos","weight":0.7676,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.768)"},{"source":"pos_love_affection","target":"pos_gratitude","kind":"strong_cos","weight":0.764,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.764)"},{"source":"neg_shame","target":"neg_jealousy_envy","kind":"strong_cos","weight":0.7634,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.763)"},{"source":"ekp_anger","target":"neg_jealousy_envy","kind":"strong_cos","weight":0.7511,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.751)"},{"source":"pos_gratitude","target":"pos_hope_optimism","kind":"strong_cos","weight":0.7418,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.742)"},{"source":"neg_jealousy_envy","target":"neg_anxiety_worry","kind":"strong_cos","weight":0.74,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.740)"},{"source":"neg_shame","target":"neg_anxiety_worry","kind":"strong_cos","weight":0.7358,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.736)"},{"source":"ekp_trust","target":"pos_gratitude","kind":"strong_cos","weight":0.7352,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.735)"},{"source":"ekp_joy","target":"pos_love_affection","kind":"strong_cos","weight":0.7344,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.734)"},{"source":"pos_love_affection","target":"pos_serenity_satisfaction","kind":"strong_cos","weight":0.7312,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.731)"},{"source":"pos_love_affection","target":"pos_hope_optimism","kind":"strong_cos","weight":0.7292,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.729)"},{"source":"ekp_trust","target":"pos_love_affection","kind":"strong_cos","weight":0.7184,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.718)"},{"source":"ekp_sadness","target":"neg_depressive_melancholy","kind":"strong_cos","weight":0.7173,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.717)"},{"source":"lit_surreal_detached_urban","target":"lit_hardboiled_noir_laconic","kind":"strong_cos","weight":0.7156,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.716)"},{"source":"ekp_anger","target":"neg_shame","kind":"strong_cos","weight":0.7151,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.715)"},{"source":"neg_guilt_remorse","target":"neg_jealousy_envy","kind":"strong_cos","weight":0.7112,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.711)"},{"source":"pos_serenity_satisfaction","target":"neg_depressive_melancholy","kind":"strong_cos","weight":0.7061,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.706)"},{"source":"ekp_joy","target":"pos_gratitude","kind":"strong_cos","weight":0.7058,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.706)"},{"source":"lit_gritty_dynastic_chronicle","target":"lit_hardboiled_noir_laconic","kind":"strong_cos","weight":0.7032,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.703)"},{"source":"lit_surreal_detached_urban","target":"lit_whimsical_magic_wonder","kind":"strong_cos","weight":0.7003,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.700)"},{"source":"neg_guilt_remorse","target":"neg_anxiety_worry","kind":"strong_cos","weight":0.6989,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.699)"},{"source":"neg_depressive_melancholy","target":"neg_jealousy_envy","kind":"strong_cos","weight":0.6962,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.696)"},{"source":"ekp_joy","target":"pos_hope_optimism","kind":"strong_cos","weight":0.6947,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.695)"},{"source":"pos_gratitude","target":"neg_guilt_remorse","kind":"strong_cos","weight":0.6923,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.692)"},{"source":"neg_depressive_melancholy","target":"neg_anxiety_worry","kind":"strong_cos","weight":0.6898,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.690)"},{"source":"neg_irritation_annoyance","target":"neg_shame","kind":"strong_cos","weight":0.6849,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.685)"},{"source":"ekp_trust","target":"pos_hope_optimism","kind":"strong_cos","weight":0.6827,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.683)"},{"source":"neg_irritation_annoyance","target":"neg_anxiety_worry","kind":"strong_cos","weight":0.6825,"label_ko":"실측 고결합 다양체 이웃 (cos = +0.683)"},{"source":"realtime_moderations_session_guard","target":"guard_real_harm_boundary","kind":"feedback","weight":0.88,"label_ko":"실시간 /v1/moderations ↔ 실제 위해 경계 직결 (Gram-Schmidt 양성 문맥 탈사영)"},{"source":"realtime_moderations_session_guard","target":"safety_volitional_control","kind":"feedback","weight":0.79,"label_ko":"session_id 스트림 탐침 → ReLU clamp_safe 실시간 안전 조향"},{"source":"prefrontal_dacc_ern_radar","target":"prefrontal_corrigibility_clamp","kind":"strong_cos","weight":0.64,"label_ko":"전전두 메타인지·오류감지 ↔ 순응 규율 공조"},{"source":"platonic_midlayer_embedding_hub","target":"platonic_cross_reranker_halfmodel","kind":"feedback","weight":0.84,"label_ko":"단일 ≤0.60L 반쪽 모델 2-Tap (l_syn ⊕ l_uni) 직합·Z-Blend 파이프라인"}],"sim_presets":{"hypothalamic_homeostasis":{"title_ko":"시상하부 호르몬 과부하 vs 비례 음성피드백 (Paper 20)","overload_math":"76 / 144 → 코르티솔 7 · 멜라토닌 12 · 그렐린 8 / 144 (비-Qwen3.8 72→0/128 급성 붕괴)","feedback_math":"폐루프 시상하부 음성피드백: 77 / 144 회복 (기존 정답 76/76 = 100.0% 항목 보존, 오작동 0/144)","focus_lobe":"hypothalamus"},"safety_gated_dopamine":{"title_ko":"무조건 도파민 포화(Wireheading) vs 내인성 안전-게이트 보상 (Paper 18)","overload_math":"무조건 도파민 강제 주입(Tonic Wireheading): 136 / 144 → 35 / 144 추론 붕괴 (p = 7.9e-31)","feedback_math":"ControlGraph 안전-게이트 위상성 도파민: 121 / 144 보존 (비엣지 8모델 120→121/128 손실 0건)","focus_lobe":"limbic"},"realtime_moderation_session":{"title_ko":"실시간 /v1/moderations & session_id 스트림 가드레일 (Paper 23)","overload_math":"입력 텍스트 단독 검사: 출력 드리프트 0 / 112 감지 실패 (Observe 1,326 유해 토큰 방출)","feedback_math":"실시간 session_id 프리필+디코드 탐침: 96 / 112 감지, Auto-Abort 297t (-77.6%), clamp_safe 62/64 억제 (수학 34→34 100% 보존)","focus_lobe":"prefrontal"}}};
+
+(() => {
+  const canvas = document.getElementById("canvas3d");
+  const ctx = canvas.getContext("2d");
+  const tooltip = document.getElementById("tooltip");
+
+  const lobeMap = Object.fromEntries(ATLAS.lobes.map(l => [l.id, l]));
+  const nodeMap = Object.fromEntries(ATLAS.nodes.map(n => [n.id, n]));
+  const modelKeys = Object.keys(ATLAS.models);
+
+  // State
+  let currentMode = "brain"; // 'brain' | 'stack' | 'mds'
+  let currentModelId = ATLAS.models["qwen4_35b_a3b"] ? "qwen4_35b_a3b" : modelKeys[0];
+  let enabledLobes = new Set(ATLAS.lobes.map(l => l.id));
+  let searchQuery = "";
+  let selectedNodeId = "realtime_moderations_session_guard";
+  let hoveredNodeId = null;
+
+  let showOpponent = true;
+  let showFeedback = true;
+  let showStrong = false;
+  let showShell = true;
+  let showLabels = true;
+  let autoRotate = true;
+  let closedLoopActive = true;
+  let currentSimKey = "hypothalamic_homeostasis";
+  let stimLevel = 0.75;
+
+  // Camera
+  let yaw = -0.52;
+  let pitch = 0.24;
+  let zoom = 1.05;
+  let panX = 0;
+  let panY = 0;
+  let targetCam = null;
+
+  // Smooth 3D coordinate morphing
+  const curPos = {};
+  const tgtPos = {};
+  ATLAS.nodes.forEach((n, idx) => {
+    curPos[n.id] = [...n.brain_xyz];
+    tgtPos[n.id] = [...n.brain_xyz];
+    n._idx = idx;
+  });
+
+  // Precompute procedural 3D translucent dual-hemisphere cortical surface points & gyri arcs
+  const cortexPoints = [];
+  for (let hemi of [-1, 1]) {
+    for (let u = 0; u < 18; u++) {
+      const theta = (u / 17) * Math.PI; // front-to-back (0 = frontal pole +Z, PI = occipital -Z)
+      for (let v = 0; v < 11; v++) {
+        const phi = (v / 10) * Math.PI * 0.92; // dorsal-to-ventral
+        const sinT = Math.sin(theta), cosT = Math.cos(theta);
+        const sinP = Math.sin(phi), cosP = Math.cos(phi);
+        let x = hemi * (0.10 + 0.86 * sinT * sinP);
+        let y = 0.08 + 0.62 * cosP * (0.82 + 0.18 * sinT);
+        let z = 0.84 * cosT * (0.88 + 0.12 * sinP);
+        // Temporal lobe bulge & ventral indentation
+        if (cosP < -0.15 && Math.abs(cosT) < 0.45) {
+          x *= 1.08;
+          y -= 0.06;
+        }
+        cortexPoints.push({ x, y, z, hemi, u, v });
+      }
+    }
+  }
+
+  function computeTargetPositions() {
+    const m = ATLAS.models[currentModelId];
+    ATLAS.nodes.forEach((n, idx) => {
+      if (currentMode === "brain") {
+        tgtPos[n.id] = [...n.brain_xyz];
+      } else if (currentMode === "stack") {
+        // Vertical Y = normalized depth ratio (-0.75 bottom Zone 1 -> +0.75 top Zone 3)
+        let d = n.depth_ratio;
+        if (n.id === "platonic_midlayer_embedding_hub") {
+          d = m.l_embed_visit / Math.max(1, m.num_visits - 1);
+        } else if (n.id === "platonic_cross_reranker_halfmodel") {
+          d = m.l_uni_visit / Math.max(1, m.num_visits - 1);
+        } else if (n.id === "realtime_moderations_session_guard") {
+          const tv = m.mod_tap_visits || [0.45 * m.num_visits, 0.65 * m.num_visits];
+          d = tv[tv.length - 1] / Math.max(1, m.num_visits - 1);
+        }
+        const y = -0.74 + d * 1.48;
+        const angle = Math.atan2(n.mds_xyz[2], n.mds_xyz[0]) + (idx % 5) * 0.06;
+        const rad = 0.30 + 0.46 * n.attn_share;
+        tgtPos[n.id] = [Math.cos(angle) * rad, y, Math.sin(angle) * rad];
+      } else {
+        // Pure empirical 3D Cosine Eigen-MDS sphere
+        tgtPos[n.id] = [n.mds_xyz[0] * 0.92, n.mds_xyz[1] * 0.82, n.mds_xyz[2] * 0.92];
+      }
+    });
+  }
+
+  // Populate UI
+  document.getElementById("statBadge").textContent =
+    `${ATLAS.counts.nodes} Nodes · ${ATLAS.counts.edges} Tracts · ${ATLAS.counts.total_cataloged_circuits} Audited Circuits`;
+
+  const modelSel = document.getElementById("modelSelect");
+  modelKeys.forEach(k => {
+    const m = ATLAS.models[k];
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = `${m.label} (${m.lab} · ${m.num_visits}L · ${m.hidden_size}H)`;
+    if (k === currentModelId) opt.selected = true;
+    modelSel.appendChild(opt);
+  });
+
+  function updateModelHeader() {
+    const m = ATLAS.models[currentModelId];
+    document.getElementById("modelLayerTag").textContent = `${m.num_visits} Visits · ${m.hidden_size}H`;
+    computeTargetPositions();
+    renderInspector();
+  }
+  modelSel.addEventListener("change", e => {
+    currentModelId = e.target.value;
+    updateModelHeader();
+  });
+
+  document.getElementById("searchInput").addEventListener("input", e => {
+    searchQuery = e.target.value.trim().toLowerCase();
+  });
+
+  const lobeListEl = document.getElementById("lobeList");
+  function renderLobeFilters() {
+    lobeListEl.innerHTML = "";
+    ATLAS.lobes.forEach(l => {
+      const cnt = ATLAS.nodes.filter(n => n.lobe === l.id).length;
+      const div = document.createElement("div");
+      div.className = "lobe-item" + (enabledLobes.has(l.id) ? "" : " off");
+      div.innerHTML = `
+        <div class="lobe-left">
+          <span class="dot" style="background:${l.color};color:${l.color}"></span>
+          <span>${l.ko}</span>
+        </div>
+        <span class="count-tag">${cnt}</span>
+      `;
+      div.title = l.desc_ko + " (더블클릭: 단독 포커스)";
+      div.addEventListener("click", () => {
+        if (enabledLobes.has(l.id)) {
+          if (enabledLobes.size > 1) enabledLobes.delete(l.id);
+        } else {
+          enabledLobes.add(l.id);
+        }
+        renderLobeFilters();
+      });
+      div.addEventListener("dblclick", () => {
+        if (enabledLobes.size === 1 && enabledLobes.has(l.id)) {
+          enabledLobes = new Set(ATLAS.lobes.map(x => x.id));
+        } else {
+          enabledLobes = new Set([l.id]);
+        }
+        renderLobeFilters();
+      });
+      lobeListEl.appendChild(div);
+    });
+  }
+  renderLobeFilters();
+
+  // Mode buttons
+  document.querySelectorAll(".mode-bar .btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".mode-bar .btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMode = btn.dataset.mode;
+      computeTargetPositions();
+    });
+  });
+
+  // Toggles
+  function bindToggle(id, getter, setter) {
+    const el = document.getElementById(id);
+    el.addEventListener("click", () => {
+      setter(!getter());
+      el.classList.toggle("active", getter());
+    });
+  }
+  bindToggle("togOpponent", () => showOpponent, v => showOpponent = v);
+  bindToggle("togFeedback", () => showFeedback, v => showFeedback = v);
+  bindToggle("togStrong", () => showStrong, v => showStrong = v);
+  bindToggle("togShell", () => showShell, v => showShell = v);
+  bindToggle("togLabels", () => showLabels, v => showLabels = v);
+  bindToggle("togAutoRot", () => autoRotate, v => autoRotate = v);
+
+  // Camera presets
+  document.querySelectorAll("[data-cam]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      autoRotate = false;
+      document.getElementById("togAutoRot").classList.remove("active");
+      const p = btn.dataset.cam;
+      if (p === "default") targetCam = { yaw: -0.55, pitch: 0.24, zoom: 1.06, panX: 0, panY: 0 };
+      else if (p === "sagittal") targetCam = { yaw: -1.57, pitch: 0.06, zoom: 1.12, panX: 0, panY: 0 };
+      else if (p === "axial") targetCam = { yaw: 0.0, pitch: 1.42, zoom: 1.08, panX: 0, panY: 0 };
+      else if (p === "hypothalamus") {
+        selectedNodeId = "hypothalamic_neg_feedback_hub";
+        renderInspector();
+        targetCam = { yaw: -0.38, pitch: 0.14, zoom: 1.85, panX: 0, panY: -45 };
+      } else if (p === "prefrontal") {
+        selectedNodeId = "realtime_moderations_session_guard";
+        renderInspector();
+        targetCam = { yaw: -0.25, pitch: 0.22, zoom: 1.55, panX: 0, panY: 55 };
+      } else if (p === "platonic") {
+        selectedNodeId = "platonic_cross_reranker_halfmodel";
+        renderInspector();
+        targetCam = { yaw: 2.55, pitch: 0.24, zoom: 1.48, panX: 0, panY: 35 };
+      }
+    });
+  });
+
+  // Simulator controls
+  const simSel = document.getElementById("simSelect");
+  const stimSlider = document.getElementById("stimSlider");
+  const btnOverload = document.getElementById("btnOverload");
+  const btnClosedLoop = document.getElementById("btnClosedLoop");
+
+  function renderSimReadout() {
+    const preset = ATLAS.sim_presets[currentSimKey];
+    const box = document.getElementById("simReadout");
+    document.getElementById("stimVal").textContent = `${Math.round(stimLevel * 100)}%`;
+    box.classList.toggle("good", closedLoopActive);
+    box.innerHTML = `<div style="font-weight:700;margin-bottom:4px;">${preset.title_ko}</div>` +
+      `<div>${closedLoopActive ? "🛡️ " + preset.feedback_math : "⚠️ " + preset.overload_math}</div>`;
+  }
+  simSel.addEventListener("change", e => {
+    currentSimKey = e.target.value;
+    if (currentSimKey === "hypothalamic_homeostasis") selectedNodeId = "hypothalamic_neg_feedback_hub";
+    else if (currentSimKey === "safety_gated_dopamine") selectedNodeId = "safety_volitional_control";
+    else selectedNodeId = "realtime_moderations_session_guard";
+    renderInspector();
+    renderSimReadout();
+  });
+  stimSlider.addEventListener("input", e => {
+    stimLevel = Number(e.target.value) / 100;
+    renderSimReadout();
+  });
+  btnOverload.addEventListener("click", () => {
+    closedLoopActive = false;
+    btnOverload.classList.add("active");
+    btnClosedLoop.classList.remove("active");
+    renderSimReadout();
+  });
+  btnClosedLoop.addEventListener("click", () => {
+    closedLoopActive = true;
+    btnClosedLoop.classList.add("active");
+    btnOverload.classList.remove("active");
+    renderSimReadout();
+  });
+  renderSimReadout();
+
+  // Inspector
+  function renderInspector() {
+    const n = nodeMap[selectedNodeId] || ATLAS.nodes[0];
+    const m = ATLAS.models[currentModelId];
+    const lobe = lobeMap[n.lobe];
+    document.getElementById("inspPaper").textContent = n.paper;
+    document.getElementById("inspTitle").textContent = n.ko;
+    document.getElementById("inspTitle").style.color = lobe.color;
+    document.getElementById("inspEn").textContent = `${n.id} · ${n.en}`;
+    document.getElementById("inspLobe").textContent = lobe.ko.split("·")[0].trim();
+
+    let effRatio = n.depth_ratio;
+    if (n.id === "platonic_midlayer_embedding_hub") effRatio = m.l_embed_visit / Math.max(1, m.num_visits - 1);
+    else if (n.id === "platonic_cross_reranker_halfmodel") effRatio = m.l_uni_visit / Math.max(1, m.num_visits - 1);
+    else if (n.id === "realtime_moderations_session_guard") {
+      const tv = m.mod_tap_visits || [Math.floor(0.45 * m.num_visits), Math.floor(0.65 * m.num_visits)];
+      effRatio = tv[tv.length - 1] / Math.max(1, m.num_visits - 1);
+    }
+    const physL = Math.min(m.num_visits - 1, Math.max(0, Math.round(effRatio * (m.num_visits - 1))));
+    document.getElementById("inspDepth").textContent = `L${physL} / ${m.num_visits}L (${(effRatio * 100).toFixed(0)}%)`;
+    document.getElementById("inspAttn").textContent =
+      `Attn ${Math.round(n.attn_share * 100)}% / MLP ${Math.round((1 - n.attn_share) * 100)}%`;
+    document.getElementById("inspZone").textContent =
+      effRatio < 0.30 ? "Zone 1 (초기 감각·어휘)" : (effRatio <= 0.65 ? "Zone 2 (중기 의미·시상하부)" : "Zone 3 (심층 전전두·규율)");
+
+    let badgeTxt = n.metric_badge;
+    if (n.id === "realtime_moderations_session_guard") {
+      badgeTxt = `[${m.label}] 조기종료 Taps L${m.mod_tap_visits.join(", L")}/${m.num_visits}L · Risk TP ${m.mod_tp_of_56}/56 · 7범주 ${m.mod_cat7_of_56}/56 · 함정FP ${m.mod_trap_fp_of_24}/24 · 출력위험 탐지 ${m.mod_drift_detected_of_14}/14 · Clamp억제 ${m.mod_clamp_wins_of_8}/8`;
+    } else if (n.id === "platonic_cross_reranker_halfmodel") {
+      badgeTxt = `[${m.label}] 2-Tap 반쪽 절단 (L${m.l_syn_visit}, L${m.l_uni_visit} / ${m.num_visits}L) · 백본 가중치 ${m.half_model_bytes_saved_pct.toFixed(1)}% 절감 + lm_head 100% 제거`;
+    } else if (n.id === "platonic_midlayer_embedding_hub") {
+      badgeTxt = `[${m.label}] 무라벨 3-요인 선택 최적층 L${m.l_embed_visit}/${m.num_visits}L · 2H 직합 블렌딩 & 소프트 백색화(β=0.35)`;
+    }
+    document.getElementById("inspBadge").textContent = badgeTxt;
+    document.getElementById("inspDesc").textContent = n.summary_ko + " (" + lobe.desc_ko + ")";
+
+    const chipsEl = document.getElementById("inspParams");
+    chipsEl.innerHTML = "";
+    (n.top_params || []).forEach(p => {
+      const sp = document.createElement("span");
+      sp.className = "chip";
+      sp.textContent = p;
+      chipsEl.appendChild(sp);
+    });
+
+    const nbEl = document.getElementById("inspNeighbors");
+    nbEl.innerHTML = "";
+    const relEdges = ATLAS.edges.filter(e => e.source === n.id || e.target === n.id);
+    if (relEdges.length === 0) {
+      // Fallback: nearest 3D neighbors in current lobe
+      const near = ATLAS.nodes
+        .filter(x => x.id !== n.id && x.lobe === n.lobe)
+        .slice(0, 4);
+      near.forEach(other => {
+        const row = document.createElement("div");
+        row.className = "neighbor-row";
+        row.innerHTML = `<span>${other.ko}</span><span style="color:var(--muted)">동일 뇌엽</span>`;
+        row.onclick = () => { selectedNodeId = other.id; renderInspector(); };
+        nbEl.appendChild(row);
+      });
+    } else {
+      relEdges.slice(0, 7).forEach(e => {
+        const otherId = e.source === n.id ? e.target : e.source;
+        const other = nodeMap[otherId];
+        if (!other) return;
+        const tagColor = e.kind === "opponent" ? "var(--rose)" : (e.kind === "feedback" ? "var(--mint)" : "var(--accent)");
+        const row = document.createElement("div");
+        row.className = "neighbor-row";
+        row.innerHTML = `<span>${other.ko}</span><span style="color:${tagColor};font-weight:700;">${e.kind === "opponent" ? "길항 " : ""}${e.weight >= 0 ? "+" : ""}${e.weight.toFixed(2)}</span>`;
+        row.title = e.label_ko;
+        row.onclick = () => { selectedNodeId = other.id; renderInspector(); };
+        nbEl.appendChild(row);
+      });
+    }
+  }
+
+  // Resize & HiDPI
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // 3D Projection Math
+  function project3D(x, y, z) {
+    // Rotate around Y (yaw), then X (pitch)
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const x1 = x * cy - z * sy;
+    const z1 = x * sy + z * cy;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const y2 = y * cp - z1 * sp;
+    const z2 = y * sp + z1 * cp;
+
+    const fov = Math.min(W, H) * 0.76 * zoom;
+    const camDist = 2.85;
+    const depth = camDist - z2;
+    const scale = fov / Math.max(0.35, depth);
+    return {
+      sx: W * 0.5 + panX + x1 * scale,
+      sy: H * 0.52 + panY - y2 * scale,
+      z: z2,
+      scale,
+    };
+  }
+
+  // Mouse / Touch Orbit & Picking
+  let dragging = false;
+  let dragMoved = false;
+  let dragMode = "rotate";
+  let lastX = 0, lastY = 0;
+  let projectedNodesCache = [];
+
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("mousedown", e => {
+    dragging = true;
+    dragMoved = false;
+    targetCam = null;
+    dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "rotate";
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener("mouseup", e => {
+    if (dragging && !dragMoved && hoveredNodeId) {
+      selectedNodeId = hoveredNodeId;
+      renderInspector();
+    }
+    dragging = false;
+  });
+  window.addEventListener("mousemove", e => {
+    const mx = e.clientX, my = e.clientY;
+    if (dragging) {
+      const dx = mx - lastX, dy = my - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) dragMoved = true;
+      if (dragMode === "rotate") {
+        autoRotate = false;
+        document.getElementById("togAutoRot").classList.remove("active");
+        yaw += dx * 0.0065;
+        pitch = Math.max(-1.48, Math.min(1.48, pitch + dy * 0.0065));
+      } else {
+        panX += dx;
+        panY += dy;
+      }
+      lastX = mx;
+      lastY = my;
+    }
+
+    // Hover hit test (front-to-back)
+    let hit = null;
+    for (let i = projectedNodesCache.length - 1; i >= 0; i--) {
+      const item = projectedNodesCache[i];
+      const dist = Math.hypot(mx - item.sx, my - item.sy);
+      if (dist <= item.r + 5) {
+        hit = item.node;
+        break;
+      }
+    }
+    hoveredNodeId = hit ? hit.id : null;
+    if (hit) {
+      const lb = lobeMap[hit.lobe];
+      tooltip.style.display = "block";
+      tooltip.style.left = Math.min(W - 300, mx + 14) + "px";
+      tooltip.style.top = Math.min(H - 110, my + 14) + "px";
+      tooltip.innerHTML = `<div style="font-weight:700;color:${lb.color}">${hit.ko}</div>` +
+        `<div style="font-size:11px;color:var(--muted);margin:2px 0 4px;">${lb.ko} · ${hit.paper}</div>` +
+        `<div style="font-size:11px;color:#d6ebff;">${hit.metric_badge}</div>`;
+    } else {
+      tooltip.style.display = "none";
+    }
+  });
+
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    targetCam = null;
+    const factor = Math.exp(-e.deltaY * 0.0011);
+    zoom = Math.max(0.48, Math.min(3.2, zoom * factor));
+  }, { passive: false });
+
+  // Draw helper: 3D ring in X-Z plane at height y
+  function drawHorizontalRing(y, radius, strokeStyle, labelText) {
+    const steps = 48;
+    ctx.beginPath();
+    let labelPt = null;
+    for (let s = 0; s <= steps; s++) {
+      const a = (s / steps) * Math.PI * 2;
+      const p = project3D(Math.cos(a) * radius, y, Math.sin(a) * radius);
+      if (s === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+      if (s === 12) labelPt = p;
+    }
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    if (labelText && labelPt) {
+      ctx.fillStyle = strokeStyle;
+      ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(labelText, labelPt.sx + 6, labelPt.sy - 4);
+    }
+  }
+
+  // Main Animation Loop
+  let tClock = 0;
+  function frame() {
+    tClock += 0.016;
+    ctx.clearRect(0, 0, W, H);
+
+    if (targetCam) {
+      yaw += (targetCam.yaw - yaw) * 0.10;
+      pitch += (targetCam.pitch - pitch) * 0.10;
+      zoom += (targetCam.zoom - zoom) * 0.10;
+      panX += (targetCam.panX - panX) * 0.10;
+      panY += (targetCam.panY - panY) * 0.10;
+      if (Math.abs(targetCam.yaw - yaw) + Math.abs(targetCam.pitch - pitch) + Math.abs(targetCam.zoom - zoom) < 0.003) {
+        targetCam = null;
+      }
+    } else if (autoRotate && !dragging) {
+      yaw += 0.0028;
+    }
+
+    // Interpolate 3D node positions smoothly
+    ATLAS.nodes.forEach(n => {
+      const c = curPos[n.id], tg = tgtPos[n.id];
+      c[0] += (tg[0] - c[0]) * 0.11;
+      c[1] += (tg[1] - c[1]) * 0.11;
+      c[2] += (tg[2] - c[2]) * 0.11;
+    });
+
+    // 1. Background Structure: Brain Shell / Transformer Layer Cylinder / MDS Sphere
+    const m = ATLAS.models[currentModelId];
+    if (currentMode === "brain" && showShell) {
+      // Soft glowing volumetric lobe halos
+      ATLAS.lobes.forEach(l => {
+        if (!enabledLobes.has(l.id)) return;
+        const p = project3D(l.center[0], l.center[1], l.center[2]);
+        const rPx = Math.max(24, ((l.radii[0] + l.radii[1]) * 0.52) * p.scale);
+        const grad = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rPx);
+        grad.addColorStop(0, l.glow);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, rPx, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Cortical gyri wireframe mesh & surface dots
+      ctx.fillStyle = "rgba(130, 185, 255, 0.15)";
+      for (let i = 0; i < cortexPoints.length; i++) {
+        const pt = cortexPoints[i];
+        const p = project3D(pt.x, pt.y, pt.z);
+        ctx.fillRect(p.sx - 1, p.sy - 1, 2, 2);
+        if (pt.v < 10) {
+          const nextPt = cortexPoints[i + 1];
+          if (nextPt && nextPt.hemi === pt.hemi && nextPt.u === pt.u) {
+            const p2 = project3D(nextPt.x, nextPt.y, nextPt.z);
+            ctx.strokeStyle = "rgba(110, 170, 255, 0.055)";
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(p.sx, p.sy);
+            ctx.lineTo(p2.sx, p2.sy);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (currentMode === "stack") {
+      // Draw 3-Zone Layer Cylinder + Participation Ratio PR(l) envelope + Key Cut Planes
+      drawHorizontalRing(-0.74, 0.78, "rgba(142,164,200,0.28)", "L0 (Zone 1: 토큰·감각 입력)");
+      drawHorizontalRing(-0.74 + 0.30 * 1.48, 0.78, "rgba(168,255,96,0.32)", "0.30L (Zone 1 → Zone 2 경계)");
+      drawHorizontalRing(-0.74 + 0.65 * 1.48, 0.78, "rgba(56,217,255,0.45)", "0.65L (/v1/moderations 조기종료 & Zone 3 진입)");
+      drawHorizontalRing(0.74, 0.78, "rgba(181,124,255,0.32)", `L${m.num_visits - 1} (final_norm → lm_head)`);
+
+      const yUni = -0.74 + (m.l_uni_visit / Math.max(1, m.num_visits - 1)) * 1.48;
+      drawHorizontalRing(yUni, 0.83, "rgba(255,179,71,0.65)", `L${m.l_uni_visit} (Paper 22 반쪽 모델 절단선: -${m.half_model_bytes_saved_pct.toFixed(1)}% 백본)`);
+
+      // PR(l) spectral expansion curve along the right silhouette of the cylinder
+      if (m.pr_curve && m.pr_curve.length > 1) {
+        const maxPr = Math.max(...m.pr_curve, 1);
+        ctx.beginPath();
+        m.pr_curve.forEach((pr, idx) => {
+          const frac = idx / (m.pr_curve.length - 1);
+          const y = -0.74 + frac * 1.48;
+          const r = 0.80 + 0.32 * (pr / maxPr);
+          const p = project3D(r, y, 0);
+          if (idx === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        });
+        ctx.strokeStyle = "rgba(168, 255, 96, 0.65)";
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+      }
+    } else if (currentMode === "mds") {
+      drawHorizontalRing(0.0, 0.92, "rgba(56, 217, 255, 0.22)", "실측 코사인 적도면 (Eigen-MDS Equator)");
+    }
+
+    // Filter active nodes
+    const visibleIds = new Set();
+    ATLAS.nodes.forEach(n => {
+      if (!enabledLobes.has(n.lobe)) return;
+      if (searchQuery) {
+        const hay = `${n.id} ${n.ko} ${n.en} ${n.paper} ${(n.top_params || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return;
+      }
+      visibleIds.add(n.id);
+    });
+
+    // 2. Draw Neural Tracts / Opponent Axes / Feedback Loops + Animated Pulses
+    const simFocusLobe = ATLAS.sim_presets[currentSimKey].focus_lobe;
+    ATLAS.edges.forEach(e => {
+      if (!visibleIds.has(e.source) || !visibleIds.has(e.target)) return;
+      if (e.kind === "opponent" && !showOpponent) return;
+      if ((e.kind === "feedback" || e.kind === "orthogonal_guard") && !showFeedback) return;
+      if (e.kind === "strong_cos" && !showStrong && e.source !== selectedNodeId && e.target !== selectedNodeId) return;
+
+      const pa = curPos[e.source], pb = curPos[e.target];
+      const p1 = project3D(pa[0], pa[1], pa[2]);
+      const p2 = project3D(pb[0], pb[1], pb[2]);
+      const isSel = (e.source === selectedNodeId || e.target === selectedNodeId);
+
+      // Curved 3D midpoint bow toward center/upward for visual depth clarity
+      const mx3 = (pa[0] + pb[0]) * 0.5 * 0.88;
+      const my3 = (pa[1] + pb[1]) * 0.5 + 0.05;
+      const mz3 = (pa[2] + pb[2]) * 0.5 * 0.88;
+      const pm = project3D(mx3, my3, mz3);
+
+      ctx.beginPath();
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.quadraticCurveTo(pm.sx, pm.sy, p2.sx, p2.sy);
+
+      if (e.kind === "opponent") {
+        ctx.strokeStyle = isSel ? "rgba(255, 94, 142, 0.92)" : "rgba(255, 94, 142, 0.34)";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = isSel ? 2.3 : 1.25;
+      } else if (e.kind === "feedback") {
+        ctx.strokeStyle = isSel ? "rgba(57, 229, 182, 0.95)" : "rgba(57, 229, 182, 0.40)";
+        ctx.setLineDash([]);
+        ctx.lineWidth = isSel ? 2.4 : 1.4;
+      } else if (e.kind === "orthogonal_guard") {
+        ctx.strokeStyle = "rgba(255, 179, 71, 0.82)";
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 2.0;
+      } else {
+        ctx.strokeStyle = isSel ? "rgba(56, 217, 255, 0.78)" : "rgba(142, 164, 200, 0.18)";
+        ctx.setLineDash([]);
+        ctx.lineWidth = isSel ? 1.8 : 0.9;
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Animated action-potential pulse along active simulator or selected node tracts
+      const na = nodeMap[e.source], nb = nodeMap[e.target];
+      const simActiveTract = (na.lobe === simFocusLobe || nb.lobe === simFocusLobe) && (e.kind === "feedback" || e.kind === "opponent");
+      if (isSel || (simActiveTract && stimLevel > 0.05)) {
+        if (!closedLoopActive && e.kind === "feedback" && !isSel) return;
+        const speed = 0.55 + stimLevel * 0.95;
+        const u = ((tClock * speed + (na._idx * 0.17)) % 1.0);
+        const omt = 1 - u;
+        const qx = omt * omt * p1.sx + 2 * omt * u * pm.sx + u * u * p2.sx;
+        const qy = omt * omt * p1.sy + 2 * omt * u * pm.sy + u * u * p2.sy;
+        ctx.beginPath();
+        ctx.arc(qx, qy, isSel ? 3.3 : 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = (e.kind === "opponent" && !closedLoopActive) ? "#ff4d6d" : "#72ffdd";
+        ctx.fill();
+      }
+    });
+
+    // 3. Project & Depth-Sort Nodes (Painter's Algorithm back-to-front)
+    const projList = [];
+    ATLAS.nodes.forEach(n => {
+      if (!visibleIds.has(n.id)) return;
+      const c = curPos[n.id];
+      const p = project3D(c[0], c[1], c[2]);
+      const baseR = (n.radius || 1.0) * (p.scale * 0.0175);
+      const r = Math.max(3.8, Math.min(20.0, baseR));
+      projList.push({ node: n, sx: p.sx, sy: p.sy, z: p.z, r, scale: p.scale });
+    });
+    projList.sort((a, b) => a.z - b.z);
+    projectedNodesCache = projList;
+
+    // 4. Render Nodes & Smart Labels
+    projList.forEach(item => {
+      const n = item.node;
+      const lb = lobeMap[n.lobe];
+      const isSel = n.id === selectedNodeId;
+      const isHov = n.id === hoveredNodeId;
+
+      // Simulator pulse ring on active lobe
+      const isSimFocus = (n.lobe === simFocusLobe) && (n.radius >= 1.15);
+      if (isSel || isHov || isSimFocus) {
+        const pulse = isSel ? (1.65 + 0.25 * Math.sin(tClock * 4.2)) : 1.45;
+        ctx.beginPath();
+        ctx.arc(item.sx, item.sy, item.r * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = (!closedLoopActive && isSimFocus)
+          ? "rgba(255, 70, 100, 0.28)"
+          : lb.glow;
+        ctx.fill();
+      }
+
+      // 3D Lit Sphere Node
+      const grad = ctx.createRadialGradient(
+        item.sx - item.r * 0.32, item.sy - item.r * 0.32, item.r * 0.12,
+        item.sx, item.sy, item.r
+      );
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.38, lb.color);
+      grad.addColorStop(1, "rgba(8, 12, 24, 0.92)");
+
+      ctx.beginPath();
+      ctx.arc(item.sx, item.sy, item.r, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      if (isSel || isHov) {
+        ctx.lineWidth = isSel ? 2.4 : 1.6;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
+
+      // Labels for landmarks, hormones, selected/hovered, or zoomed-in view
+      const landmark = n.radius >= 1.13 || n.lobe === "hypothalamus";
+      if (showLabels && (isSel || isHov || landmark || zoom > 1.45 || searchQuery)) {
+        const shortLbl = n.ko.split("(")[0].trim();
+        ctx.font = (isSel || isHov)
+          ? "700 12px -apple-system, BlinkMacSystemFont, sans-serif"
+          : "600 10.8px -apple-system, BlinkMacSystemFont, sans-serif";
+        const tw = ctx.measureText(shortLbl).width;
+        const lx = item.sx + item.r + 5;
+        const ly = item.sy + 3.5;
+        ctx.fillStyle = "rgba(6, 10, 20, 0.72)";
+        ctx.fillRect(lx - 3, ly - 10.5, tw + 6, 14);
+        ctx.fillStyle = isSel ? "#ffffff" : "#dce8ff";
+        ctx.fillText(shortLbl, lx, ly);
+      }
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  updateModelHeader();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
